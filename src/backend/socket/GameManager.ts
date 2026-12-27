@@ -649,11 +649,13 @@ export class GameManager {
 
   private audioEventSeq: number = 0;
 
-  private emitAudioEvent(event: Omit<AudioEvent, 'timestamp'> & { timestamp?: number }): void {
+  private emitAudioEvent(event: Omit<AudioEvent, 'timestamp' | 'eventId'> & { timestamp?: number; eventId?: string }): void {
     this.audioEventSeq = (this.audioEventSeq + 1) % 1000000;
+    const now = Date.now();
     const fullEvent: AudioEvent = {
       ...event,
-      timestamp: event.timestamp || (Date.now() + this.audioEventSeq * 0.0001)
+      timestamp: event.timestamp || now,
+      eventId: event.eventId || `${now}-${this.audioEventSeq}`
     };
     this.state.audioEvent = fullEvent;
     if (!this.state.audioEvents) {
@@ -815,27 +817,35 @@ export class GameManager {
 
   public addPlayer(name: string, position: 1 | 2 | 3 | 4, socketId: string): { success: boolean; error?: string } {
     const existingPlayer = this.state.players[position];
+    const cleanName = name.trim();
+    // Allow seamless re-connection if same player position reconnects
     if (existingPlayer && existingPlayer.socketId && existingPlayer.socketId !== socketId) {
+      if (existingPlayer.name && existingPlayer.name.toLowerCase() === cleanName.toLowerCase()) {
+        existingPlayer.socketId = socketId;
+        existingPlayer.isReady = true;
+        console.log(`🔄 Player reconnected: ${cleanName} at position ${position} (New Socket: ${socketId})`);
+        return { success: true };
+      }
       return { success: false, error: `Vị trí ${position} đã có thí sinh tham gia!` };
     }
 
     // Check if player name is already used elsewhere
     for (const pos in this.state.players) {
       const p = this.state.players[pos as unknown as 1 | 2 | 3 | 4];
-      if (p.name.toLowerCase() === name.toLowerCase() && Number(pos) !== position) {
-        return { success: false, error: `Tên "${name}" đã được sử dụng bởi thí sinh ở vị trí ${pos}!` };
+      if (p.name.toLowerCase() === cleanName.toLowerCase() && Number(pos) !== position) {
+        return { success: false, error: `Tên "${cleanName}" đã được sử dụng bởi thí sinh ở vị trí ${pos}!` };
       }
     }
 
     this.state.players[position] = {
       socketId,
-      name,
+      name: cleanName,
       position,
       score: existingPlayer ? existingPlayer.score : 0,
       isReady: true
     };
 
-    console.log(`👤 Player joined: ${name} at position ${position} (Socket: ${socketId})`);
+    console.log(`👤 Player joined: ${cleanName} at position ${position} (Socket: ${socketId})`);
     return { success: true };
   }
 
@@ -1176,9 +1186,30 @@ export class GameManager {
       }
     }
 
-    // 1. Check for general Buzzer State
-    if (this.state.buzzerState !== 'OPEN') {
-      return { success: false, error: 'Chuông hiện tại đang KHÓA!' };
+    // 1. Check for Buzzer State
+    if (this.state.currentRound === 'VE_DICH') {
+      const activePlayerIdx = this.state.ve_dich.currentPlayerIndex;
+      if (activePlayerIdx === null) {
+        return { success: false, error: 'Không có lượt chơi Về đích nào đang hoạt động!' };
+      }
+      const activePosition = (activePlayerIdx + 1) as 1 | 2 | 3 | 4;
+      if (position === activePosition) {
+        return { success: false, error: 'Người chơi chính không thể giành chuông của chính mình!' };
+      }
+      
+      const turn = this.state.ve_dich.turns[activePosition];
+      if (!turn || (turn.claimBuzzerState !== 'OPEN' && this.state.buzzerState !== 'OPEN')) {
+        return { success: false, error: 'Lượt giành quyền chưa mở hoặc đã kết thúc!' };
+      }
+
+      // Lock Ve dich Claim Buzzer
+      turn.claimBuzzerState = 'BUZZED';
+      turn.claimBuzzerPlayer = position;
+      turn.claimBuzzedTimestamp = Date.now();
+    } else {
+      if (this.state.buzzerState !== 'OPEN') {
+        return { success: false, error: 'Chuông hiện tại đang KHÓA!' };
+      }
     }
 
     // 2. Extra validations based on Round
@@ -1212,27 +1243,6 @@ export class GameManager {
       const currentHint = this.state.tang_toc.currentHintIndex ?? 0;
       this.state.tang_toc.buzzedHintIndex = currentHint;
       this.state.tang_toc.buzzedPlayer = position;
-    }
-
-    if (this.state.currentRound === 'VE_DICH') {
-      const activePlayerIdx = this.state.ve_dich.currentPlayerIndex;
-      if (activePlayerIdx === null) {
-        return { success: false, error: 'Không có lượt chơi Về đích nào đang hoạt động!' };
-      }
-      const activePosition = (activePlayerIdx + 1) as 1 | 2 | 3 | 4;
-      if (position === activePosition) {
-        return { success: false, error: 'Người chơi chính không thể giành chuông của chính mình!' };
-      }
-      
-      const turn = this.state.ve_dich.turns[activePosition];
-      if (turn.claimBuzzerState !== 'OPEN') {
-        return { success: false, error: 'Lượt giành quyền chưa mở hoặc đã kết thúc!' };
-      }
-
-      // Lock Ve dich Claim Buzzer
-      turn.claimBuzzerState = 'BUZZED';
-      turn.claimBuzzerPlayer = position;
-      turn.claimBuzzedTimestamp = Date.now();
     }
 
     // LOCK IMMEDIATELY
@@ -1696,15 +1706,20 @@ export class GameManager {
 
     const row = this.state.vcnv.rows[rowId];
     if (row) {
-      row.playerAnswers[position] = answer.trim().toUpperCase();
+      const trimmed = answer.trim().toUpperCase();
+      // Guard: do not overwrite an existing non-empty answer with a blank submission
+      if (!trimmed && row.playerAnswers[position]) {
+        return;
+      }
+      row.playerAnswers[position] = trimmed;
       this.addLog({
         round: 'VCNV',
         player: position,
         type: 'ANSWER',
         action: `Gửi đáp án hàng ngang ${rowId}`,
-        detail: `Đáp án: "${answer.trim().toUpperCase()}"`
+        detail: `Đáp án: "${trimmed}"`
       });
-      console.log(`✏️ Row ${rowId} answer submitted by P${position}: ${answer}`);
+      console.log(`✏️ Row ${rowId} answer submitted by P${position}: ${trimmed}`);
     }
   }
 
@@ -1746,22 +1761,31 @@ export class GameManager {
    * Accel Answer submission with millisecond-precision server-generated timestamp.
    */
   public submitTangTocAnswer(position: 1 | 2 | 3 | 4, answer: string): void {
-    if (!this.state.isTimerRunning) {
-      console.warn(`⚠️ Answers submitted while timer is not running by P${position}`);
-      return;
-    }
-
-    const absoluteTimestamp = Date.now();
-    // Time elapsed from timer start (seconds, rounded to 2 decimals)
-    const elapsedSeconds = (absoluteTimestamp - this.timerStartTime) / 1000;
-    const formattedElapsed = parseFloat(elapsedSeconds.toFixed(2));
-
+    const trimmed = answer.trim().toUpperCase();
     const answers = this.state.tang_toc.answers;
     const existingIdx = answers.findIndex(a => a.playerPosition === position);
 
+    // If answer is empty and already submitted, do not wipe it out
+    if (!trimmed && existingIdx !== -1 && answers[existingIdx].answer) {
+      return;
+    }
+
+    // Allow submission during running timer or within 2.0s grace period after timer completion
+    const absoluteTimestamp = Date.now();
+    const timerElapsed = (absoluteTimestamp - (this.timerStartTime || absoluteTimestamp)) / 1000;
+    const isWithinGrace = this.timerStartTime > 0 && timerElapsed <= (this.state.timerTotal + 2.0);
+
+    if (!this.state.isTimerRunning && !isWithinGrace && this.state.tang_toc.currentQuestionIndex < 0) {
+      console.warn(`⚠️ Answers submitted while Tang Toc question is inactive by P${position}`);
+      return;
+    }
+
+    const elapsedSeconds = Math.max(0.1, Math.min(this.state.timerTotal || 30, timerElapsed));
+    const formattedElapsed = parseFloat(elapsedSeconds.toFixed(2));
+
     const submission: TangTocAnswer = {
       playerPosition: position,
-      answer: answer.trim().toUpperCase(),
+      answer: trimmed,
       timestamp: formattedElapsed
     };
 
@@ -1779,7 +1803,7 @@ export class GameManager {
       detail: `Đáp án: "${submission.answer}" lúc ${formattedElapsed}s`
     });
 
-    console.log(`🚀 Tang Toc Answer: P${position} -> "${answer}" in ${formattedElapsed}s`);
+    console.log(`🚀 Tang Toc Answer: P${position} -> "${trimmed}" in ${formattedElapsed}s`);
   }
 
   /**
@@ -3829,7 +3853,6 @@ export class GameManager {
       },
       () => {
         this.state.chinh_phuc.isTimerRunning = false;
-        this.playSound('TimeUp');
         if (this.onStateChange) this.onStateChange();
       }
     );
@@ -3862,7 +3885,6 @@ export class GameManager {
         }
         cell.claimedByPlayer = activePos;
         this.state.chinh_phuc.questionState = 'ANSWERED_CORRECT';
-        this.playSound('Brainiest_Correct');
 
         this.addLog({
           round: 'CHINH_PHUC',
@@ -3889,7 +3911,6 @@ export class GameManager {
             this.state.chinh_phuc.streaks5BonusAwarded[bonus.playerPosition] = [];
           }
           this.state.chinh_phuc.streaks5BonusAwarded[bonus.playerPosition].push(...bonus.lineIds);
-          this.playSound('Bonus_5InARow');
 
           this.addLog({
             round: 'CHINH_PHUC',
@@ -3903,6 +3924,8 @@ export class GameManager {
           });
           console.log(`🎉 5-in-a-row Bonus awarded to Player ${bonus.playerPosition}: +${bonus.bonusPoints}pts!`);
         }
+
+        this.playSound(bonuses.length > 0 ? 'General_AwardCelebration' : 'Brainiest_Correct');
       } else {
         cell.claimedByPlayer = null;
         this.state.chinh_phuc.questionState = 'ANSWERED_INCORRECT';
@@ -4018,19 +4041,17 @@ export class GameManager {
         prog.isCorrect = true;
         prog.timeTakenMs = Date.now() - (gmdt.timerStartedAt || Date.now());
         prog.submittedAt = Date.now();
-        this.playSound('CorrectAnswer');
+        this.playSound('Brainiest_Correct');
 
         const solvedCount = Object.values(gmdt.playerProgress).filter(p => p.isCorrect).length;
         if (solvedCount >= 3) {
           gmdt.isTimerRunning = false;
-          this.stopSound('Brainiest_CodebreakerTimer');
-          this.playSound('Brainiest_CodebreakerEnd');
           this.setGMDTStep('DAP_AN');
         }
       }
     } else if (normUser.length === gmdt.matMa.length) {
       prog.isCorrect = false;
-      this.playSound('WrongAnswer');
+      this.playSound('Brainiest_Incorrect');
     }
 
     if (this.onStateChange) this.onStateChange();

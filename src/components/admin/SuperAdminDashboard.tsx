@@ -410,7 +410,12 @@ export default function SuperAdminDashboard({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-2 pt-3">
           {[
             { id: 'METRICS', label: '📊 Thống Kê & Giám Sát', icon: BarChart3 },
-            { id: 'USERS', label: '👥 Quản Lý Tài Khoản', icon: Users },
+            { 
+              id: 'USERS', 
+              label: '👥 Quản Lý Tài Khoản', 
+              icon: Users,
+              badge: usersList.filter(u => u.status === 'PENDING').length
+            },
             { id: 'ANNOUNCEMENTS', label: '📢 Bản Tin & Cập Nhật', icon: Bell },
             { id: 'SETTINGS', label: '⚙️ Bảo Trì & Cài Đặt', icon: Settings }
           ].map(tab => {
@@ -427,6 +432,11 @@ export default function SuperAdminDashboard({
               >
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="px-1.5 py-0.5 bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] rounded-full font-mono font-bold animate-pulse">
+                    {tab.badge} chờ duyệt
+                  </span>
+                )}
               </button>
             );
           })}

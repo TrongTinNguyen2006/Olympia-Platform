@@ -400,6 +400,11 @@ export default function AuthModal({ currentUser, onLoginSuccess, onLogout, isOpe
                   </div>
                 </div>
 
+                <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-[11px] flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>Quy định bảo mật: Sau khi xác thực email, tài khoản của bạn cần được Quản Trị Viên (Admin) phê duyệt trước khi có thể đăng nhập.</span>
+                </div>
+
                 <button
                   type="submit"
                   disabled={loading}

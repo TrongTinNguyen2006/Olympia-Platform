@@ -94,21 +94,21 @@ export function useGameSocket() {
     });
   };
 
-  const submitAnswer = (answer: string) => {
+  const submitAnswer = (answer: string, position?: 1 | 2 | 3 | 4) => {
     if (socketRef.current) {
-      socketRef.current.emit(SocketEvent.PLAYER_SUBMIT_ANSWER, { answer });
+      socketRef.current.emit(SocketEvent.PLAYER_SUBMIT_ANSWER, { answer, position });
     }
   };
 
-  const pressBuzzer = () => {
+  const pressBuzzer = (position?: 1 | 2 | 3 | 4) => {
     if (socketRef.current) {
-      socketRef.current.emit(SocketEvent.PLAYER_BUZZ);
+      socketRef.current.emit(SocketEvent.PLAYER_BUZZ, { position });
     }
   };
 
-  const pressBuzzerCNV = () => {
+  const pressBuzzerCNV = (position?: 1 | 2 | 3 | 4) => {
     if (socketRef.current) {
-      socketRef.current.emit(SocketEvent.PLAYER_BUZZ_CNV);
+      socketRef.current.emit(SocketEvent.PLAYER_BUZZ_CNV, { position });
     }
   };
 

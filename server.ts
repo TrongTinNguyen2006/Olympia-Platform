@@ -51,7 +51,7 @@ import {
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Setup Middleware
 app.use(express.json({ limit: '50mb' }));
@@ -233,7 +233,7 @@ app.post('/api/auth/register', async (req, res) => {
 
     return res.json({
       success: true,
-      message: 'Đăng ký thành công! Vui lòng nhập mã xác thực email (6 chữ số) để kích hoạt tài khoản.',
+      message: 'Đăng ký thành công! Vui lòng nhập mã xác thực email (6 chữ số). Sau khi xác thực, tài khoản sẽ được chuyển đến Quản Trị Viên để xét duyệt.',
       email: user.email,
       verificationCode
     });
@@ -311,7 +311,8 @@ app.post('/api/auth/login', async (req, res) => {
     if (user.status === 'PENDING') {
       return res.status(403).json({
         success: false,
-        message: 'Tài khoản đang trong trạng thái chờ Ban Quản Trị phê duyệt. Vui lòng liên hệ Quản Trị Viên.'
+        isPending: true,
+        message: 'Tài khoản của bạn đã được đăng ký nhưng đang chờ Quản Trị Viên (Admin) phê duyệt. Vui lòng liên hệ Admin để kích hoạt tài khoản.'
       });
     }
 
@@ -361,8 +362,8 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// Reset / Re-issue Admin Account endpoint
-app.post('/api/auth/reset-admin', async (req, res) => {
+// Reset / Re-issue Admin Account endpoint - Strictly restricted to authenticated ADMIN
+app.post('/api/auth/reset-admin', requireAdmin, async (req, res) => {
   try {
     const { email, password } = req.body || {};
     const targetEmail = (email || 'admin@olympia.vn').toLowerCase().trim();
@@ -793,8 +794,30 @@ app.post('/api/auth/verify-role-access', (req, res) => {
       return res.json({ success: true, requiresPassword: true });
     }
 
-    // Sensitive roles (ADMIN, KHO_DE, MC) strictly require valid Session or Role Token
-    if (role === 'ADMIN' || role === 'KHO_DE' || role === 'MC') {
+    // 1. Strictly isolate ADMIN role: Only valid Admin Session or Signed Admin Role Token
+    if (role === 'ADMIN') {
+      if (roleToken) {
+        const tokenCheck = verifyRoleToken(roleToken, 'ADMIN');
+        if (tokenCheck.valid && tokenCheck.role === 'ADMIN') {
+          return res.json({ success: true });
+        }
+      }
+
+      if (sessionToken) {
+        const session = getSession(sessionToken);
+        if (session && session.role === 'ADMIN') {
+          return res.json({ success: true });
+        }
+      }
+
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền truy cập vai trò Quản Trị Viên (Admin). Chỉ tài khoản Quản trị viên mới được phép truy cập.'
+      });
+    }
+
+    // 2. Sensitive coordinator roles (KHO_DE, MC) strictly require valid Session or Role Token, or Match Password
+    if (role === 'KHO_DE' || role === 'MC') {
       if (roleToken) {
         const tokenCheck = verifyRoleToken(roleToken, role);
         if (tokenCheck.valid) {
@@ -1287,6 +1310,18 @@ app.all('/api/*', (req, res) => {
   return res.status(404).json({ success: false, message: `API endpoint ${req.method} ${req.originalUrl} không tồn tại.` });
 });
 
+// Database error middleware for graceful database offline handling
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err?.name === 'MongooseError' || err?.name === 'MongoNetworkError' || (err?.message && err.message.includes('buffering timed out'))) {
+    console.warn('[AI Studio] Database offline — returning mock graceful response');
+    if (req.method === 'GET') {
+      return res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
+    }
+    return res.status(503).json({ error: 'Service temporarily unavailable (database offline)' });
+  }
+  next(err);
+});
+
 // Setup Server & Socket.io
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -1301,25 +1336,30 @@ setupSocketHandlers(io);
 
 // Vite / static files handler
 async function startApp() {
-  // Try connecting DB first
-  await connectDB();
+  const distPath = path.join(process.cwd(), 'dist');
+  const isProduction = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(distPath, 'index.html'));
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
+  // Start listening on port immediately for fast Cloud Run health checks
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Olympia Server running at http://localhost:${PORT}`);
+    console.log(`🚀 Olympia Server running at http://0.0.0.0:${PORT} (Mode: ${isProduction ? 'production' : 'development'})`);
+  });
+
+  // Connect to DB asynchronously without delaying server port readiness
+  connectDB().catch((err) => {
+    console.warn('DB connection error:', err);
   });
 }
 

@@ -42,6 +42,8 @@ import {
   Link,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Pencil,
   Film,
   Play,
@@ -293,6 +295,7 @@ export default function QuestionManager({
   const [mediaNgoai, setMediaNgoai] = useState<ExternalMediaItem[]>([]);
   const [jeopardyBoardSize, setJeopardyBoardSize] = useState<'5x4' | '6x5'>('5x4');
   const [jeopardyCategories, setJeopardyCategories] = useState<any[]>([]);
+  const [expandedJeopardyCats, setExpandedJeopardyCats] = useState<number[]>([]);
   const [maTranKepQs, setMaTranKepQs] = useState<MaTranKepQuestion[]>([]);
   const [dapAnNhieu, setDapAnNhieu] = useState<string[]>([]);
   const [chinhPhucDeQs, setChinhPhucDeQs] = useState<ChinhPhucQuestion[]>([]);
@@ -570,6 +573,7 @@ export default function QuestionManager({
           setJeopardyBoardSize('5x4');
           setJeopardyCategories(createDefaultCategories('5x4'));
         }
+        setExpandedJeopardyCats([]);
         setStatus({ type: 'success', message: `Đã tải bộ đề ${codeToLoad} thành công!` });
       } else {
         initEmptyTemplate(codeToLoad);
@@ -4652,29 +4656,32 @@ export default function QuestionManager({
             )}
 
             {activeTab === 'JEOPARDY' && (
-              <div className="space-y-6 font-sans">
-                <div className="bg-slate-950/80 p-4 rounded-xl border border-slate-800 flex items-center justify-between gap-4">
+              <div className="space-y-5 font-sans">
+                {/* Header & Controls */}
+                <div className="bg-slate-950/80 p-4 rounded-xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider">
-                      CẤU HÌNH & QUẢN LÝ KHO ĐỀ JEOPARDY!
+                    <h3 className="text-sm font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                      <span>🎯</span>
+                      <span>CẤU HÌNH &amp; QUẢN LÝ KHO ĐỀ JEOPARDY!</span>
                     </h3>
                     <p className="text-xs text-slate-400 mt-1">
-                      Chỉnh sửa tiêu đề chủ đề và các gợi ý theo từng mức điểm.
+                      Chỉ hiển thị danh sách chủ đề. Bấm vào từng chủ đề bên dưới để mở xem câu hỏi và mức điểm tương ứng.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className="text-xs text-slate-400 font-medium">Bảng:</span>
                     <button
                       type="button"
                       onClick={() => {
                         setJeopardyBoardSize('5x4');
                         setJeopardyCategories(createDefaultCategories('5x4'));
+                        setExpandedJeopardyCats([]);
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         jeopardyBoardSize === '5x4'
                           ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-900 text-slate-300 border-slate-800'
+                          : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       5x4 (5 chủ đề)
@@ -4684,112 +4691,230 @@ export default function QuestionManager({
                       onClick={() => {
                         setJeopardyBoardSize('6x5');
                         setJeopardyCategories(createDefaultCategories('6x5'));
+                        setExpandedJeopardyCats([]);
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         jeopardyBoardSize === '6x5'
                           ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-900 text-slate-300 border-slate-800'
+                          : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       6x5 (6 chủ đề)
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (expandedJeopardyCats.length === jeopardyCategories.length) {
+                          setExpandedJeopardyCats([]);
+                        } else {
+                          setExpandedJeopardyCats(jeopardyCategories.map((_, i) => i));
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-850 border border-slate-750 text-slate-300 text-xs font-bold rounded-lg transition-all cursor-pointer ml-1"
+                    >
+                      {expandedJeopardyCats.length === jeopardyCategories.length ? 'Thu gọn tất cả' : 'Mở tất cả'}
+                    </button>
                   </div>
                 </div>
 
-                {/* Categories & Clues Form Matrix */}
-                <div className={`grid gap-4 ${jeopardyBoardSize === '6x5' ? 'grid-cols-6' : 'grid-cols-5'}`}>
-                  {jeopardyCategories.map((cat, cIdx) => (
-                    <div key={cIdx} className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
-                      <div className="space-y-1">
-                        <label className="text-[10px] text-amber-400 font-bold uppercase block">Chủ đề {cIdx + 1}:</label>
-                        <input
-                          type="text"
-                          value={cat.title}
-                          onChange={(e) => {
-                            const newCat = [...jeopardyCategories];
-                            newCat[cIdx].title = e.target.value;
-                            setJeopardyCategories(newCat);
+                {/* Categories Accordion Cards - Initially displaying only topics */}
+                <div className="space-y-3">
+                  {jeopardyCategories.map((cat, cIdx) => {
+                    const isExpanded = expandedJeopardyCats.includes(cIdx);
+                    const filledCluesCount = cat.clues.filter((c: any) => c.question?.trim() && c.dap_an_dung?.trim()).length;
+                    const pointsList = cat.clues.map((c: any) => `${c.points || 0}đ`).join(', ');
+
+                    return (
+                      <div
+                        key={cIdx}
+                        className={`rounded-xl border transition-all duration-200 overflow-hidden ${
+                          isExpanded
+                            ? 'bg-slate-950 border-amber-500/50 shadow-lg shadow-amber-500/5 ring-1 ring-amber-500/30'
+                            : 'bg-slate-950/80 border-slate-800 hover:border-slate-700 hover:bg-slate-900/50'
+                        }`}
+                      >
+                        {/* Topic Header Bar - Clickable to toggle details */}
+                        <div
+                          onClick={() => {
+                            setExpandedJeopardyCats(prev =>
+                              prev.includes(cIdx) ? prev.filter(i => i !== cIdx) : [...prev, cIdx]
+                            );
                           }}
-                          className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-amber-400"
-                        />
-                      </div>
+                          className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 cursor-pointer select-none"
+                        >
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <span className="px-2.5 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs rounded-lg tracking-wider shrink-0 uppercase">
+                              Chủ đề {cIdx + 1}
+                            </span>
 
-                      <div className="space-y-3 pt-2 border-t border-slate-900">
-                        {cat.clues.map((clue: any, kIdx: number) => (
-                          <div key={kIdx} className="bg-slate-900/90 p-2.5 rounded-lg border border-slate-800/80 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-slate-400 font-bold">Ô {kIdx + 1}</span>
-                              <input
-                                type="number"
-                                value={clue.points}
-                                onChange={(e) => {
-                                  const newCat = [...jeopardyCategories];
-                                  newCat[cIdx].clues[kIdx].points = Number(e.target.value);
-                                  setJeopardyCategories(newCat);
-                                }}
-                                className="w-16 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-xs font-mono font-bold text-amber-300 text-center"
-                              />
-                            </div>
-
-                            <textarea
-                              rows={2}
-                              value={clue.question}
-                              onChange={(e) => {
-                                const newCat = [...jeopardyCategories];
-                                newCat[cIdx].clues[kIdx].question = e.target.value;
-                                setJeopardyCategories(newCat);
-                              }}
-                              placeholder="Nội dung câu hỏi / gợi ý..."
-                              className="w-full bg-slate-950 border border-slate-800 rounded p-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400 resize-none"
-                            />
-
-                            <input
-                              type="text"
-                              value={clue.dap_an_dung}
-                              onChange={(e) => {
-                                const newCat = [...jeopardyCategories];
-                                newCat[cIdx].clues[kIdx].dap_an_dung = e.target.value.toUpperCase();
-                                setJeopardyCategories(newCat);
-                              }}
-                              placeholder="Đáp án đúng..."
-                              className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[11px] font-bold text-emerald-400 uppercase focus:outline-none focus:border-emerald-500"
-                            />
-
-                            <div className="grid grid-cols-3 gap-1 pt-1">
+                            <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="text"
-                                value={clue.media?.url || ''}
+                                value={cat.title}
+                                placeholder={`Nhập tên chủ đề ${cIdx + 1}...`}
                                 onChange={(e) => {
                                   const newCat = [...jeopardyCategories];
-                                  const url = e.target.value;
-                                  const type = newCat[cIdx].clues[kIdx].media?.type || 'image';
-                                  newCat[cIdx].clues[kIdx].media = url ? { url, type } : undefined;
+                                  newCat[cIdx].title = e.target.value;
                                   setJeopardyCategories(newCat);
                                 }}
-                                placeholder="Link Media..."
-                                className="col-span-2 bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[10px] text-sky-300 focus:outline-none focus:border-sky-500"
+                                className="w-full bg-slate-900 border border-slate-800 focus:border-amber-400 hover:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white focus:outline-none transition-colors"
                               />
-                              <select
-                                value={clue.media?.type || 'image'}
-                                onChange={(e) => {
-                                  const newCat = [...jeopardyCategories];
-                                  const url = newCat[cIdx].clues[kIdx].media?.url || '';
-                                  const type = e.target.value as 'image' | 'video' | 'audio';
-                                  newCat[cIdx].clues[kIdx].media = url ? { url, type } : undefined;
-                                  setJeopardyCategories(newCat);
-                                }}
-                                className="bg-slate-950 border border-slate-800 rounded px-1 py-1 text-[10px] font-bold text-slate-300 focus:outline-none focus:border-sky-500"
-                              >
-                                <option value="image">Ảnh</option>
-                                <option value="video">Video</option>
-                                <option value="audio">Audio</option>
-                              </select>
                             </div>
                           </div>
-                        ))}
+
+                          <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-slate-400 font-medium">
+                                <span className="font-bold text-slate-300">{cat.clues.length} câu</span> ({pointsList})
+                              </span>
+
+                              {filledCluesCount === cat.clues.length ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold">
+                                  ✓ Đủ câu
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-medium">
+                                  {filledCluesCount}/{cat.clues.length} câu
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              className={`p-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                                isExpanded
+                                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                              }`}
+                            >
+                              <span className="text-[11px] hidden sm:inline">
+                                {isExpanded ? 'Đóng câu hỏi' : 'Bấm xem câu hỏi'}
+                              </span>
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4 text-amber-400 shrink-0" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 shrink-0" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Clues and Points Section - Displayed only when topic is clicked */}
+                        {isExpanded && (
+                          <div className="p-4 bg-slate-900/60 border-t border-slate-800/80 space-y-4 animate-in fade-in duration-200">
+                            <div className="flex items-center justify-between text-xs text-amber-300 font-bold border-b border-slate-800/80 pb-2">
+                              <span>DANH SÁCH CÂU HỎI VÀ MỨC ĐIỂM: CHỦ ĐỀ {cIdx + 1} - {cat.title || '(Chưa đặt tên)'}</span>
+                              <span className="text-[11px] text-slate-400 font-normal">Tổng cộng {cat.clues.length} câu hỏi</span>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                              {cat.clues.map((clue: any, kIdx: number) => (
+                                <div key={kIdx} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800/90 space-y-2.5 shadow-sm">
+                                  {/* Clue Index & Points */}
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-6 h-6 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold text-xs flex items-center justify-center font-mono">
+                                        {kIdx + 1}
+                                      </span>
+                                      <span className="text-xs font-bold text-slate-200">Ô số {kIdx + 1}</span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-[11px] text-slate-400 font-bold">Mức điểm:</span>
+                                      <input
+                                        type="number"
+                                        value={clue.points}
+                                        onChange={(e) => {
+                                          const newCat = [...jeopardyCategories];
+                                          newCat[cIdx].clues[kIdx].points = Number(e.target.value);
+                                          setJeopardyCategories(newCat);
+                                        }}
+                                        className="w-18 bg-slate-900 border border-slate-750 focus:border-amber-400 rounded-lg px-2 py-1 text-xs font-mono font-bold text-amber-300 text-center focus:outline-none"
+                                      />
+                                    </div>
+                                  </div>
+
+                                  {/* Question content */}
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                                      Nội dung câu hỏi / Gợi ý
+                                    </label>
+                                    <textarea
+                                      rows={2}
+                                      value={clue.question}
+                                      onChange={(e) => {
+                                        const newCat = [...jeopardyCategories];
+                                        newCat[cIdx].clues[kIdx].question = e.target.value;
+                                        setJeopardyCategories(newCat);
+                                      }}
+                                      placeholder="Nội dung câu hỏi hoặc gợi ý cho thí sinh..."
+                                      className="w-full bg-slate-900 border border-slate-800 focus:border-amber-400 rounded-lg p-2 text-xs text-slate-200 focus:outline-none resize-none placeholder-slate-600"
+                                    />
+                                  </div>
+
+                                  {/* Answer */}
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-emerald-400 uppercase mb-1">
+                                      Đáp án đúng
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={clue.dap_an_dung}
+                                      onChange={(e) => {
+                                        const newCat = [...jeopardyCategories];
+                                        newCat[cIdx].clues[kIdx].dap_an_dung = e.target.value.toUpperCase();
+                                        setJeopardyCategories(newCat);
+                                      }}
+                                      placeholder="Đáp án chính xác..."
+                                      className="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-lg px-2.5 py-1.5 text-xs font-bold text-emerald-400 uppercase focus:outline-none font-mono placeholder-slate-600"
+                                    />
+                                  </div>
+
+                                  {/* Media Attachment */}
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-sky-400 uppercase mb-1">
+                                      Tệp Media Đính Kèm (Tùy chọn)
+                                    </label>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={clue.media?.url || ''}
+                                        onChange={(e) => {
+                                          const newCat = [...jeopardyCategories];
+                                          const url = e.target.value;
+                                          const type = newCat[cIdx].clues[kIdx].media?.type || 'image';
+                                          newCat[cIdx].clues[kIdx].media = url ? { url, type } : undefined;
+                                          setJeopardyCategories(newCat);
+                                        }}
+                                        placeholder="Link ảnh/video/âm thanh..."
+                                        className="col-span-2 bg-slate-900 border border-slate-800 focus:border-sky-500 rounded-lg px-2 py-1 text-[11px] text-sky-300 focus:outline-none placeholder-slate-600"
+                                      />
+                                      <select
+                                        value={clue.media?.type || 'image'}
+                                        onChange={(e) => {
+                                          const newCat = [...jeopardyCategories];
+                                          const url = newCat[cIdx].clues[kIdx].media?.url || '';
+                                          const type = e.target.value as 'image' | 'video' | 'audio';
+                                          newCat[cIdx].clues[kIdx].media = url ? { url, type } : undefined;
+                                          setJeopardyCategories(newCat);
+                                        }}
+                                        className="bg-slate-900 border border-slate-800 focus:border-sky-500 rounded-lg px-1.5 py-1 text-[11px] font-bold text-slate-300 focus:outline-none cursor-pointer"
+                                      >
+                                        <option value="image">🖼️ Ảnh</option>
+                                        <option value="video">🎥 Video</option>
+                                        <option value="audio">🔊 Audio</option>
+                                      </select>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

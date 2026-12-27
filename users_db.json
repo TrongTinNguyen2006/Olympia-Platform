@@ -2,23 +2,25 @@
   "admin@olympia.vn": {
     "id": "usr_admin_root",
     "email": "admin@olympia.vn",
-    "passwordHash": "7f233db6fb9eb155b47380bcf2853816c4bc66c6714d352c662686097c3d3054a6f936fe379a13f71a373cc4d87705aa3007353ce313b7eaa101936bfab98a28",
-    "passwordSalt": "dca3430dce8b90af010ef09e91f995d0",
+    "passwordHash": "3107dbf5fdd11f7442f1a244b0424589198df01fe9184e38e39d322c3aa7dee0c1477e6f5f8dc0a434d2abfeea2eacb64f7bbe324a6f2cd7dd9a0bba85320752",
+    "passwordSalt": "4342819096427a5136e735d922bdf610",
     "fullName": "Quản Trị Viên Hệ Thống (Super Admin)",
     "isEmailVerified": true,
     "status": "ACTIVE",
     "role": "ADMIN",
+    "savedMatches": {},
     "createdAt": "2026-08-23T11:48:43.206Z"
   },
   "105726000.trongtin@gmail.com": {
     "id": "usr_admin_trongtin",
     "email": "105726000.trongtin@gmail.com",
-    "passwordHash": "7f233db6fb9eb155b47380bcf2853816c4bc66c6714d352c662686097c3d3054a6f936fe379a13f71a373cc4d87705aa3007353ce313b7eaa101936bfab98a28",
-    "passwordSalt": "dca3430dce8b90af010ef09e91f995d0",
+    "passwordHash": "e5edc0537032be002f349f3f1a5d7c83390383ed84d2c9f4b6ef266767371d07abe7a96a36408fee5f30c8b22ee02fe5abe1f196ed3e85654b401571b0424a0d",
+    "passwordSalt": "99e15e96a7c7821e8f90127b5645dcfe",
     "fullName": "Trọng Tín (Super Admin)",
     "isEmailVerified": true,
     "status": "ACTIVE",
     "role": "ADMIN",
+    "savedMatches": {},
     "createdAt": "2026-08-23T11:48:43.206Z"
   }
 }

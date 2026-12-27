@@ -626,6 +626,7 @@ export interface AudioEvent {
   soundId: string;
   action: 'PLAY' | 'STOP_ALL' | 'PAUSE' | 'RESUME' | 'STOP';
   timestamp: number;
+  eventId?: string;
 }
 
 export interface MediaControlState {

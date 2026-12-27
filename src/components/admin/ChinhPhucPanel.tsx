@@ -1100,17 +1100,24 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
         columns={4}
         adminCommand={adminCommand}
         sounds={[
-          { id: 'CP_Start', label: '1. Bắt đầu vòng thi' },
-          { id: 'CP_Ambience1', label: '2. Nhạc nền 1' },
-          { id: 'CP_Ambience2', label: '3. Nhạc nền 2' },
-          { id: 'CP_10SecondsGrid', label: '4. 10s Hiện bảng' },
-          { id: 'CP_TurnStart', label: '5. Bắt đầu lượt' },
-          { id: 'CP_PickQuestion', label: '6. Chọn ô câu hỏi' },
-          { id: 'CP_ShowQuestion', label: '7. Hiện câu hỏi' },
-          { id: 'CP_10SecondsTimer', label: '8. Tính giờ 10s' },
-          { id: 'CP_Right', label: '9. Trả lời đúng' },
-          { id: 'CP_Wrong', label: '10. Trả lời sai' },
-          { id: 'CP_Finish', label: '11. Kết thúc vòng' },
+          { id: 'Brainiest_Start', label: '1. Bắt đầu vòng thi' },
+          { id: 'Brainiest_Bed1', label: '2. Nhạc nền 1' },
+          { id: 'Brainiest_Bed2', label: '3. Nhạc nền 2' },
+          { id: 'Brainiest_First', label: '4. Thứ tự 1 (Đỏ)' },
+          { id: 'Brainiest_Second', label: '5. Thứ tự 2 (Vàng)' },
+          { id: 'Brainiest_Third', label: '6. Thứ tự 3 (Xanh Dương)' },
+          { id: 'Brainiest_Fourth', label: '7. Thứ tự 4 (Xanh Lá)' },
+          { id: 'Brainiest_ShowBoard', label: '8. 10s Hiện ô bảng' },
+          { id: 'Brainiest_StartTurn', label: '9. Bắt đầu lượt' },
+          { id: 'Brainiest_Choose', label: '10. Chọn ô câu hỏi' },
+          { id: 'Brainiest_ShowQuestion', label: '11. Hiện câu hỏi' },
+          { id: 'Brainiest_10Seconds', label: '12. Tính giờ 10s' },
+          { id: 'Brainiest_Correct', label: '13. Trả lời đúng' },
+          { id: 'Brainiest_Incorrect', label: '14. Trả lời sai' },
+          { id: 'Brainiest_End', label: '15. Kết thúc vòng' },
+          { id: 'Brainiest_CodebreakerClue', label: '16. GMĐT: Mật mã / Gợi ý' },
+          { id: 'Brainiest_CodebreakerTimer', label: '17. GMĐT: Tính giờ 60s' },
+          { id: 'Brainiest_CodebreakerEnd', label: '18. GMĐT: Kết thúc' },
         ]}
       />
     </div>

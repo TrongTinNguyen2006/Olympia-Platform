@@ -7,17 +7,19 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/olympia';
 
 export async function connectDB(): Promise<typeof mongoose | null> {
   if (!process.env.MONGO_URI) {
-    console.warn('⚠️ MONGO_URI is not set in environment. Database connection skipped, falling back to local simulation.');
+    console.log('📦 Local storage simulation active (MONGO_URI not set).');
     return null;
   }
 
   try {
-    const conn = await mongoose.connect(MONGO_URI);
+    const conn = await mongoose.connect(MONGO_URI, {
+      serverSelectionTimeoutMS: 1500,
+      connectTimeoutMS: 1500
+    });
     console.log(`📡 MongoDB Connected: ${conn.connection.host}`);
     return conn;
-  } catch (error) {
-    console.error(`❌ MongoDB Connection Error: ${(error as Error).message}`);
-    console.warn('⚠️ Database connection failed, falling back to local simulation.');
+  } catch {
+    console.log('📦 External database unavailable in sandbox environment — running with in-memory and local JSON database storage.');
     return null;
   }
 }

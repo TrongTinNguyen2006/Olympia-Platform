@@ -1429,24 +1429,55 @@ export function setupSocketHandlers(io: Server) {
 
     // --- CANDIDATE INTERACTIONS ---
 
-    socket.on(SocketEvent.PLAYER_SUBMIT_ANSWER, (data: { answer: string }) => {
+    const resolvePlayerPosition = (posCandidate?: number): 1 | 2 | 3 | 4 | null => {
+      if (playerPosition) return playerPosition;
+      if (posCandidate && (posCandidate === 1 || posCandidate === 2 || posCandidate === 3 || posCandidate === 4)) {
+        playerPosition = posCandidate as 1 | 2 | 3 | 4;
+        const state = manager.getMatchState();
+        if (state.players[playerPosition]) {
+          state.players[playerPosition].socketId = socket.id;
+          state.players[playerPosition].isReady = true;
+        }
+        return playerPosition;
+      }
       const state = manager.getMatchState();
-      if (!playerPosition) return;
+      for (const p of [1, 2, 3, 4] as const) {
+        if (state.players[p]?.socketId === socket.id) {
+          playerPosition = p;
+          return p;
+        }
+      }
+      return null;
+    };
 
+    socket.on(SocketEvent.PLAYER_SUBMIT_ANSWER, (data: { answer: string; position?: number }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        console.warn(`[PLAYER_SUBMIT_ANSWER] Unrecognized candidate position for socket ${socket.id}`);
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh! Vui lòng làm mới trang.' });
+        return;
+      }
+
+      const state = manager.getMatchState();
       if (state.currentRound === 'VCNV') {
-        manager.submitRowAnswer(playerPosition, data.answer);
+        manager.submitRowAnswer(pos, data.answer);
       } else if (state.currentRound === 'TANG_TOC') {
-        manager.submitTangTocAnswer(playerPosition, data.answer);
+        manager.submitTangTocAnswer(pos, data.answer);
       }
       syncStateToRoom();
     });
 
-    socket.on(SocketEvent.PLAYER_BUZZ, () => {
-      if (!playerPosition) return;
+    socket.on(SocketEvent.PLAYER_BUZZ, (data?: { position?: number }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        console.warn(`[PLAYER_BUZZ] Unrecognized candidate position for socket ${socket.id}`);
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh! Vui lòng làm mới trang.' });
+        return;
+      }
       const state = manager.getMatchState();
 
       if (state.currentRound === 'DAU_TRI') {
-        manager.buzzDauTri(playerPosition);
+        manager.buzzDauTri(pos);
         syncStateToRoom();
         return;
       }
@@ -1454,14 +1485,14 @@ export function setupSocketHandlers(io: Server) {
       // Check if player is participating in CH_PHU
       if (state.currentRound === 'CH_PHU') {
         const confirmed = state.cau_hoi_phu.confirmedPlayers || [];
-        if (!confirmed.includes(playerPosition)) {
+        if (!confirmed.includes(pos)) {
           socket.emit(SocketEvent.ERROR, { message: 'Bạn không tham gia thi Câu hỏi phụ!' });
           return;
         }
 
         // Under CONTINUOUS mode, if pressed before timer started -> FOUL
         if (state.cau_hoi_phu.buzzerMode === 'CONTINUOUS' && !state.isTimerRunning) {
-          manager.recordFoulCHPhu(playerPosition);
+          manager.recordFoulCHPhu(pos);
           syncStateToRoom();
           return;
         }
@@ -1473,7 +1504,7 @@ export function setupSocketHandlers(io: Server) {
         }
       }
 
-      const result = manager.pressBuzzer(playerPosition);
+      const result = manager.pressBuzzer(pos);
       if (result.success) {
         if (state.currentRound === 'TANG_TOC') {
           manager.pauseSound('Acceleration_10Seconds');
@@ -1490,18 +1521,23 @@ export function setupSocketHandlers(io: Server) {
         }
         syncStateToRoom();
       } else {
-        socket.emit(SocketEvent.ERROR, { message: result.error });
+        socket.emit(SocketEvent.ERROR, { message: result.error || 'Bấm chuông không thành công.' });
       }
     });
 
-    socket.on(SocketEvent.PLAYER_BUZZ_CNV, () => {
-      if (!playerPosition) return;
-      const result = manager.pressBuzzerCNV(playerPosition);
+    socket.on(SocketEvent.PLAYER_BUZZ_CNV, (data?: { position?: number }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        console.warn(`[PLAYER_BUZZ_CNV] Unrecognized candidate position for socket ${socket.id}`);
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh! Vui lòng làm mới trang.' });
+        return;
+      }
+      const result = manager.pressBuzzerCNV(pos);
       if (result.success) {
         manager.playSound('General_Buzz');
         syncStateToRoom();
       } else {
-        socket.emit(SocketEvent.ERROR, { message: result.error });
+        socket.emit(SocketEvent.ERROR, { message: result.error || 'Bấm chuông VCNV không thành công.' });
       }
     });
 

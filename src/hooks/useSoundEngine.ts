@@ -10,7 +10,7 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
   const audioCacheRef = useRef<{ [soundId: string]: HTMLAudioElement }>({});
   const activeAudiosRef = useRef<HTMLAudioElement[]>([]);
   const playingSoundIdsRef = useRef<Set<string>>(new Set());
-  const processedTsSetRef = useRef<Set<number>>(new Set());
+  const processedTsSetRef = useRef<Set<string | number>>(new Set());
   const pendingTimeoutsRef = useRef<number[]>([]);
   const [isAudioUnlocked, setIsAudioUnlocked] = useState<boolean>(false);
 
@@ -77,8 +77,8 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
     return audioCacheRef.current[soundId];
   }, []);
 
-  // Stop all active audio elements (preserves background beds unless includeBeds is true)
-  const stopAllLocalAudios = useCallback((includeBeds = false) => {
+  // Stop all active audio elements (preserves background beds unless includeBeds is true, and exempts exceptSoundId)
+  const stopAllLocalAudios = useCallback((includeBeds = false, exceptSoundId?: string) => {
     // Clear all pending chained audio timeouts
     pendingTimeoutsRef.current.forEach(t => window.clearTimeout(t));
     pendingTimeoutsRef.current = [];
@@ -92,6 +92,11 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
       });
     }
 
+    // Preserve the sound that is explicitly requested to play next
+    if (exceptSoundId) {
+      preservedBeds.add(exceptSoundId);
+    }
+
     playingSoundIdsRef.current.clear();
     preservedBeds.forEach(bedId => {
       playingSoundIdsRef.current.add(bedId);
@@ -99,7 +104,10 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
 
     // 1. Pause active audios
     activeAudiosRef.current.forEach(audio => {
-      const isPreserved = !includeBeds && BACKGROUND_BEDS.some(bedId => audioCacheRef.current[bedId] === audio && preservedBeds.has(bedId));
+      const isPreserved = !includeBeds && (
+        (exceptSoundId && audioCacheRef.current[exceptSoundId] === audio) ||
+        BACKGROUND_BEDS.some(bedId => audioCacheRef.current[bedId] === audio && preservedBeds.has(bedId))
+      );
       if (!isPreserved) {
         try {
           audio.pause();
@@ -113,11 +121,13 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
       }
     });
     activeAudiosRef.current = includeBeds ? [] : activeAudiosRef.current.filter(audio =>
+      (exceptSoundId && audioCacheRef.current[exceptSoundId] === audio) ||
       BACKGROUND_BEDS.some(bedId => audioCacheRef.current[bedId] === audio && preservedBeds.has(bedId))
     );
 
     // 2. Pause all cached audios as a safety fallback
     Object.entries(audioCacheRef.current).forEach(([id, audio]: [string, HTMLAudioElement]) => {
+      if (exceptSoundId && id === exceptSoundId) return;
       if (!includeBeds && BACKGROUND_BEDS.includes(id) && preservedBeds.has(id)) return;
       try {
         audio.pause();
@@ -177,9 +187,23 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
       stopSoundLocal('General_Ambience');
     }
 
+    // Manage Chinh Phuc (Brainiest) background beds cleanly so manual panel clicks never overlap beds
+    if (soundId === 'Brainiest_Bed1') {
+      stopSoundLocal('Brainiest_Bed2');
+    } else if (soundId === 'Brainiest_Bed2') {
+      stopSoundLocal('Brainiest_Bed1');
+    } else if (soundId === 'Brainiest_Start' || soundId === 'Brainiest_StartTurn') {
+      stopSoundLocal('Brainiest_Bed1');
+      stopSoundLocal('Brainiest_Bed2');
+    } else if (soundId === 'Brainiest_End') {
+      stopSoundLocal('Brainiest_Bed1');
+      stopSoundLocal('Brainiest_Bed2');
+      stopSoundLocal('Brainiest_CodebreakerTimer');
+    }
+
     // "Các dòng kết thúc bằng dấu (*) nghĩa là được phép chạy đè các âm thanh khác phát trước đó, nếu không có thì ngay lập tức dừng khi có âm thanh khác phát sau nó."
     if (!def.canOverlay) {
-      stopAllLocalAudios(false);
+      stopAllLocalAudios(false, soundId);
     }
 
     playingSoundIdsRef.current.add(soundId);
@@ -222,49 +246,76 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
           console.warn(`Could not reset currentTime for ${soundId}:`, seekErr);
         }
 
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise
-            .then(() => {
-              // Check if audio was requested to stop while playPromise was resolving
-              if (!playingSoundIdsRef.current.has(soundId)) {
-                try {
-                  audio.pause();
-                  if (audio.readyState > 0) {
-                    audio.currentTime = 0;
+        const executePlay = () => {
+          const playPromise = audio.play();
+          if (playPromise !== undefined) {
+            playPromise
+              .then(() => {
+                // Check if audio was requested to stop while playPromise was resolving
+                if (!playingSoundIdsRef.current.has(soundId)) {
+                  try {
+                    audio.pause();
+                    if (audio.readyState > 0) {
+                      audio.currentTime = 0;
+                    }
+                  } catch (pErr) {
+                    console.warn(`Error pausing audio after delayed resolution for ${soundId}:`, pErr);
                   }
-                } catch (pErr) {
-                  console.warn(`Error pausing audio after delayed resolution for ${soundId}:`, pErr);
+                } else {
+                  if (!activeAudiosRef.current.includes(audio)) {
+                    activeAudiosRef.current.push(audio);
+                  }
                 }
-              } else {
-                if (!activeAudiosRef.current.includes(audio)) {
-                  activeAudiosRef.current.push(audio);
+              })
+              .catch((err) => {
+                // If play request was interrupted by prior pause/abort, retry once cleanly after a brief tick
+                if (err.name === 'AbortError') {
+                  setTimeout(() => {
+                    if (playingSoundIdsRef.current.has(soundId)) {
+                      try {
+                        audio.currentTime = 0;
+                        audio.play().catch(() => {
+                          synthesizeSound(def.synthType || 'chime', config.volume);
+                        });
+                      } catch {
+                        synthesizeSound(def.synthType || 'chime', config.volume);
+                      }
+                    }
+                  }, 40);
+                  return;
                 }
-              }
-            })
-            .catch((err) => {
-              console.warn(`HTML5 audio play failed for ${soundId} (${err.message}). Falling back to Web Audio synth.`);
-              if (playingSoundIdsRef.current.has(soundId)) {
-                synthesizeSound(def.synthType || 'chime', config.volume);
-                if (soundId === 'Brainiest_Start') {
-                  const t = window.setTimeout(() => {
-                    playSoundLocal('Brainiest_Bed1');
-                  }, 4000);
-                  pendingTimeoutsRef.current.push(t);
-                } else if (soundId === 'Brainiest_StartTurn') {
-                  const t = window.setTimeout(() => {
-                    playSoundLocal('Brainiest_Bed2');
-                  }, 3000);
-                  pendingTimeoutsRef.current.push(t);
-                } else if (soundId === 'UC_Start' || soundId === 'DauTri_Start') {
-                  const t = window.setTimeout(() => {
-                    playSoundLocal('General_Ambience');
-                  }, 4000);
-                  pendingTimeoutsRef.current.push(t);
+
+                console.warn(`HTML5 audio play failed for ${soundId} (${err.message}). Falling back to Web Audio synth.`);
+                if (playingSoundIdsRef.current.has(soundId)) {
+                  synthesizeSound(def.synthType || 'chime', config.volume);
+                  if (soundId === 'Brainiest_Start') {
+                    const t = window.setTimeout(() => {
+                      if (playingSoundIdsRef.current.has('Brainiest_Start')) {
+                        playSoundLocal('Brainiest_Bed1');
+                      }
+                    }, 4000);
+                    pendingTimeoutsRef.current.push(t);
+                  } else if (soundId === 'Brainiest_StartTurn') {
+                    const t = window.setTimeout(() => {
+                      if (playingSoundIdsRef.current.has('Brainiest_StartTurn')) {
+                        playSoundLocal('Brainiest_Bed2');
+                      }
+                    }, 3000);
+                    pendingTimeoutsRef.current.push(t);
+                  } else if (soundId === 'UC_Start' || soundId === 'DauTri_Start') {
+                    const t = window.setTimeout(() => {
+                      if (playingSoundIdsRef.current.has(soundId)) {
+                        playSoundLocal('General_Ambience');
+                      }
+                    }, 4000);
+                    pendingTimeoutsRef.current.push(t);
+                  }
                 }
-              }
-            });
-        }
+              });
+          }
+        };
+
+        executePlay();
       } catch (err) {
         console.warn(`Audio play catch for ${soundId}:`, err);
         synthesizeSound(def.synthType || 'chime', config.volume);
@@ -338,7 +389,7 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
 
   // Effect: Listen for real-time audio event broadcast from socket / state
   useEffect(() => {
-    const events: Array<{ soundId?: string; action: string; timestamp?: number }> = [];
+    const events: Array<{ soundId?: string; action: string; timestamp?: number; eventId?: string }> = [];
     if (matchState?.audioEvents && matchState.audioEvents.length > 0) {
       events.push(...matchState.audioEvents);
     } else if (matchState?.audioEvent) {
@@ -349,17 +400,18 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
 
     const now = Date.now();
     events.forEach(evt => {
-      const { soundId, action, timestamp } = evt;
-      if (!timestamp) return;
+      const { soundId, action, timestamp, eventId } = evt;
+      if (!timestamp && !eventId) return;
+      const dedupeKey: string | number = eventId || timestamp!;
 
       // Ignore old audio events older than 6 seconds (prevents bursts of historical audio on mount)
-      if (now - timestamp > 6000) {
-        processedTsSetRef.current.add(timestamp);
+      if (timestamp && now - timestamp > 6000) {
+        processedTsSetRef.current.add(dedupeKey);
         return;
       }
 
-      if (!processedTsSetRef.current.has(timestamp)) {
-        processedTsSetRef.current.add(timestamp);
+      if (!processedTsSetRef.current.has(dedupeKey)) {
+        processedTsSetRef.current.add(dedupeKey);
 
         if (processedTsSetRef.current.size > 100) {
           const items = Array.from(processedTsSetRef.current);
@@ -416,12 +468,13 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
 
   // Admin Trigger methods
   const triggerPlaySound = useCallback((soundId: string) => {
+    unlockAudio();
     if (socket) {
       socket.emit(SocketEvent.ADMIN_PLAY_SOUND, { soundId });
     } else {
       playSoundLocal(soundId);
     }
-  }, [socket, playSoundLocal]);
+  }, [socket, playSoundLocal, unlockAudio]);
 
   const triggerStopAll = useCallback(() => {
     stopAllLocalAudios(true);

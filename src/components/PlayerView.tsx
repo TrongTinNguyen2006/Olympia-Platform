@@ -68,8 +68,8 @@ function SidebarBottomControl({
   matchState: MatchState | null;
   matchQuestions?: MatchDbModel | null;
   position: 1 | 2 | 3 | 4;
-  pressBuzzer: () => void;
-  pressBuzzerCNV: () => void;
+  pressBuzzer: (pos?: 1 | 2 | 3 | 4) => void;
+  pressBuzzerCNV: (pos?: 1 | 2 | 3 | 4) => void;
   hasBuzzedCNV: boolean;
   setHasBuzzedCNV: (val: boolean) => void;
   socket?: any;
@@ -103,7 +103,7 @@ function SidebarBottomControl({
           <button
             type="button"
             disabled={!isOpen}
-            onClick={pressBuzzer}
+            onClick={() => pressBuzzer(position)}
             className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 shadow-2xl focus:outline-none select-none ${
               isMyBuzzerWin
                 ? 'bg-gradient-to-br from-emerald-500 to-teal-600 border-teal-300 text-slate-950 shadow-[0_0_30px_rgba(16,185,129,0.4)] animate-pulse'
@@ -169,7 +169,7 @@ function SidebarBottomControl({
         <button
           type="button"
           onClick={() => {
-            pressBuzzerCNV();
+            pressBuzzerCNV(position);
             setHasBuzzedCNV(true);
             localStorage.setItem('hasBuzzedCNV', 'true');
           }}
@@ -202,6 +202,7 @@ function SidebarBottomControl({
     const isBlockedThis = kd?.blockedThisQuestionPlayers?.includes(position);
     const isBlockedNext = kd?.blockedNextQuestionPlayers?.includes(position);
     const isBlocked = isDisqualified || isBlockedThis || isBlockedNext;
+    const canBuzz = !isBlocked && buzzerState === 'OPEN' && isCollective;
 
     return (
       <div className="flex flex-col items-center justify-center p-4 bg-slate-950/90 border border-slate-800 rounded-2xl shadow-inner text-center space-y-3">
@@ -210,13 +211,13 @@ function SidebarBottomControl({
         </span>
         <button
           type="button"
-          disabled={isBlocked || buzzerState !== 'OPEN' || !isCollective || !kd?.isConfirmed}
-          onClick={pressBuzzer}
+          disabled={!canBuzz}
+          onClick={() => pressBuzzer(position)}
           className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 shadow-2xl focus:outline-none select-none ${
             isBlocked
               ? 'bg-slate-800/80 border-slate-700/80 text-slate-500 cursor-not-allowed opacity-60'
-              : buzzerState === 'OPEN' && isCollective && kd?.isConfirmed
-              ? 'bg-gradient-to-br from-emerald-500 to-teal-600 border-teal-300 hover:border-emerald-200 text-slate-950 active:bg-emerald-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] cursor-pointer'
+              : canBuzz
+              ? 'bg-gradient-to-br from-emerald-500 to-teal-600 border-teal-300 hover:border-emerald-200 text-slate-950 active:bg-emerald-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] cursor-pointer animate-pulse hover:scale-105'
               : isMyBuzzerWin
               ? 'bg-gradient-to-br from-red-600 to-rose-700 border-red-500 text-white animate-pulse'
               : 'bg-slate-800/50 border-slate-700/80 text-slate-500 cursor-not-allowed opacity-60'
@@ -228,11 +229,9 @@ function SidebarBottomControl({
               ? 'BẠN ĐÃ BỊ LOẠI' 
               : isBlockedThis || isBlockedNext
               ? 'BẠN BỊ MẤT LƯỢT'
-              : !kd?.isConfirmed
-              ? 'VUI LÒNG CHỜ'
               : !isCollective 
               ? 'LƯỢT CÁ NHÂN' 
-              : buzzerState === 'OPEN' 
+              : canBuzz 
               ? 'BẤM CHUÔNG' 
               : isMyBuzzerWin 
               ? 'BẠN CÓ QUYỀN' 
@@ -271,7 +270,7 @@ function SidebarBottomControl({
         <button
           type="button"
           disabled={!isOpenForClaim}
-          onClick={pressBuzzer}
+          onClick={() => pressBuzzer(position)}
           className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 cursor-pointer shadow-2xl focus:outline-none select-none ${
             isOpenForClaim
               ? 'bg-gradient-to-br from-red-600 to-rose-700 border-red-400 hover:border-red-300 text-white shadow-[0_0_30px_rgba(239,68,68,0.4)] animate-pulse'
@@ -329,7 +328,7 @@ function SidebarBottomControl({
         <button
           type="button"
           disabled={!isOpen}
-          onClick={pressBuzzer}
+          onClick={() => pressBuzzer(position)}
           className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 cursor-pointer shadow-2xl focus:outline-none select-none ${
             isOpen
               ? 'bg-gradient-to-br from-teal-500 to-emerald-600 border-teal-300 hover:border-emerald-200 text-slate-950 shadow-[0_0_30px_rgba(20,184,166,0.4)]'
@@ -365,7 +364,7 @@ function SidebarBottomControl({
         <button
           type="button"
           disabled={isDisabled}
-          onClick={pressBuzzer}
+          onClick={() => pressBuzzer(position)}
           className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 shadow-2xl focus:outline-none select-none ${
             hasAnyBuzzed
               ? 'bg-gradient-to-br from-amber-400 via-yellow-400 to-amber-500 border-yellow-200 text-slate-950 shadow-[0_0_35px_rgba(245,158,11,0.6)] animate-pulse'
@@ -577,44 +576,59 @@ export default function PlayerView() {
   const handleTextAnswerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setTextAnswer(val);
-    // Realtime sync input to MC & Admin (as requested in actual live typing feature)
-    submitAnswer(val);
   };
 
   const handleTextAnswerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const finalAns = textAnswer.trim().toUpperCase();
+    if (!finalAns) return; // Guard: Never wipe out answer on accidental empty submit!
     
     if (matchState?.currentRound === 'VCNV') {
-      if (finalAns) {
-        submitAnswer(finalAns);
-        setIsSubmitted(true);
-        setVcnvLastAnswer(finalAns);
-        setTextAnswer('');
-      } else {
-        // Accidental 2nd Enter or empty submit -> Clear previous answer
-        submitAnswer('');
-        setIsSubmitted(false);
-        setVcnvLastAnswer('');
-        setTextAnswer('');
-      }
+      submitAnswer(finalAns, position);
+      setIsSubmitted(true);
+      setVcnvLastAnswer(finalAns);
     } else if (matchState?.currentRound === 'TANG_TOC') {
-      if (finalAns) {
-        submitAnswer(finalAns);
-        setIsSubmitted(true);
-        setTangTocLastAnswer(finalAns);
-        setTextAnswer('');
-      } else {
-        submitAnswer('');
-        setIsSubmitted(false);
-        setTangTocLastAnswer('');
-        setTextAnswer('');
-      }
+      submitAnswer(finalAns, position);
+      setIsSubmitted(true);
+      setTangTocLastAnswer(finalAns);
     } else {
-      submitAnswer(finalAns);
-      setIsSubmitted(Boolean(finalAns));
+      submitAnswer(finalAns, position);
+      setIsSubmitted(true);
     }
   };
+
+  // Global spacebar listener for buzzer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        const activeTag = document.activeElement?.tagName?.toLowerCase();
+        if (activeTag === 'input' || activeTag === 'textarea') {
+          return;
+        }
+        e.preventDefault();
+        pressBuzzer(position);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [position, pressBuzzer]);
+
+  // Auto-reconnect player when socket reconnects
+  useEffect(() => {
+    if (socket && isJoined && name.trim()) {
+      const handleReconnect = () => {
+        const targetMatchCode = (matchCode || matchState?.matchCode || '').trim().toUpperCase();
+        if (targetMatchCode) {
+          console.log(`📡 Auto-rejoining game on socket connect: ${name} at pos ${position}`);
+          joinGame(name.trim(), position, targetMatchCode);
+        }
+      };
+      socket.on('connect', handleReconnect);
+      return () => {
+        socket.off('connect', handleReconnect);
+      };
+    }
+  }, [socket, isJoined, name, position, matchCode, matchState?.matchCode, joinGame]);
 
   // Reset answer when round or question changes
   useEffect(() => {
@@ -1781,26 +1795,40 @@ export default function PlayerView() {
                 {/* Bottom: Answer Input Form & Recent Submitted Answer */}
                 <div className="w-full space-y-4 bg-slate-950/60 border border-slate-800/80 rounded-2xl p-5">
                   <form onSubmit={handleTextAnswerSubmit} className="space-y-3 w-full">
-                    <div className="relative w-full">
-                      <input
-                        type="text"
-                        value={textAnswer}
-                        onChange={handleTextAnswerChange}
-                        disabled={!isTimerRunning}
-                        placeholder={isTimerRunning ? "Nhập câu trả lời cho hàng ngang..." : "Hết giờ nhập..."}
-                        className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3.5 text-base text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all font-mono tracking-wider text-center uppercase"
-                      />
-                      {isTimerRunning && (
-                        <span className="absolute right-3 top-3.5 text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-bold uppercase">
-                          ĐANG MỞ
-                        </span>
-                      )}
+                    <div className="flex gap-2 w-full">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          value={textAnswer}
+                          onChange={handleTextAnswerChange}
+                          disabled={!isTimerRunning}
+                          placeholder={isTimerRunning ? "Nhập câu trả lời cho hàng ngang..." : "Hết giờ nhập..."}
+                          className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3.5 text-base text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all font-mono tracking-wider text-center uppercase"
+                        />
+                        {isTimerRunning && (
+                          <span className="absolute right-3 top-3.5 text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-bold uppercase">
+                            ĐANG MỞ
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={!isTimerRunning || !textAnswer.trim()}
+                        className={`px-6 py-3.5 rounded-xl font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg active:scale-95 shrink-0 ${
+                          isTimerRunning && textAnswer.trim()
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-400 shadow-emerald-500/20'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-50'
+                        }`}
+                      >
+                        GỬI
+                      </button>
                     </div>
                   </form>
 
                   {/* Display Most Recent Submitted Answer Centered */}
                   {vcnvLastAnswer && (
-                    <div className="p-3 bg-slate-950/80 border border-slate-800/80 rounded-xl text-center">
+                    <div className="p-3 bg-emerald-950/30 border border-emerald-500/40 rounded-xl text-center space-y-1 animate-fade-in">
+                      <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider">✓ Đã gửi câu trả lời về máy chủ:</span>
                       <strong className="text-lg md:text-xl font-black text-amber-300 font-mono tracking-wider uppercase block">
                         "{vcnvLastAnswer}"
                       </strong>
@@ -2014,31 +2042,41 @@ export default function PlayerView() {
 
                   {/* Bottom: Answer Input Form & Recent Submitted Answer */}
                   <div className="w-full space-y-4 bg-slate-950/60 border border-slate-800/80 rounded-2xl p-5">
-                    <form onSubmit={handleTextAnswerSubmit} className="space-y-3 w-full">
-                      <div className="relative w-full">
-                        <input
-                          type="text"
-                          value={textAnswer}
-                          onChange={handleTextAnswerChange}
-                          disabled={!isTimerRunning}
-                          placeholder={isTimerRunning ? "Gõ nhanh câu trả lời..." : "Hết giờ nhập..."}
-                          className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-3.5 text-base text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all font-mono tracking-wider text-center uppercase"
-                        />
-                        {isTimerRunning && (
-                          <span className="absolute right-3 top-3.5 text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-mono">
-                            ĐANG MỞ
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                        <span></span>
+                    <form onSubmit={handleTextAnswerSubmit} className="w-full">
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            value={textAnswer}
+                            onChange={handleTextAnswerChange}
+                            disabled={!isTimerRunning}
+                            placeholder={isTimerRunning ? "Gõ nhanh câu trả lời..." : "Hết giờ nhập..."}
+                            className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-3.5 text-base text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all font-mono tracking-wider text-center uppercase"
+                          />
+                          {isTimerRunning && (
+                            <span className="absolute right-3 top-3.5 text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-mono font-bold uppercase">
+                              ĐANG MỞ
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={!isTimerRunning || !textAnswer.trim()}
+                          className={`px-6 py-3.5 rounded-xl font-black text-sm uppercase tracking-wider transition-all cursor-pointer shadow-lg active:scale-95 shrink-0 ${
+                            isTimerRunning && textAnswer.trim()
+                              ? 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 shadow-indigo-500/20'
+                              : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-50'
+                          }`}
+                        >
+                          GỬI
+                        </button>
                       </div>
                     </form>
 
                     {/* Recent Submitted Answer Centered */}
                     {tangTocLastAnswer && (
-                      <div className="p-3 bg-slate-950/80 border border-slate-800/80 rounded-xl text-center">
+                      <div className="p-3 bg-indigo-950/30 border border-indigo-500/40 rounded-xl text-center space-y-1 animate-fade-in">
+                        <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">✓ Đã gửi câu trả lời về máy chủ:</span>
                         <strong className="text-lg md:text-xl font-black text-amber-300 font-mono tracking-wider uppercase block">
                           "{tangTocLastAnswer}"
                         </strong>

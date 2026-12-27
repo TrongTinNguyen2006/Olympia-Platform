@@ -61,9 +61,9 @@ const memoryUsers = new Map<string, UserRecord>(); // key: lowercase email
 const memorySessions = new Map<string, UserSession>(); // key: session token
 const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
 
-// Default system settings
+// Default system settings (Approval mode is MANUAL: all new users require Admin approval)
 let memorySettings: SystemSettings = {
-  approvalMode: 'AUTO',
+  approvalMode: 'MANUAL',
   maintenanceMode: false,
   maintenanceMessage: 'Hệ thống đang được nâng cấp bảo trì định kỳ. Quý vị vui lòng quay lại sau ít phút!',
   allowRegistration: true,
@@ -147,12 +147,31 @@ if (fs.existsSync(ANNOUNCEMENTS_FILE)) {
   }
 }
 
+// Protected Default Administrator Accounts - Cannot be deleted, banned, demoted or hijacked
+export const PROTECTED_ADMIN_EMAILS = new Set([
+  'admin@olympia.vn',
+  'ng.trongtin.2006@gmail.com',
+  '105726000.trongtin@gmail.com'
+]);
+
+export function isProtectedAdmin(emailOrId: string): boolean {
+  if (!emailOrId) return false;
+  const normalized = emailOrId.toLowerCase().trim();
+  if (PROTECTED_ADMIN_EMAILS.has(normalized)) return true;
+  for (const u of memoryUsers.values()) {
+    if (u.id === emailOrId && PROTECTED_ADMIN_EMAILS.has(u.email.toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Seed Super Admin if none exists or ensure clean admin state
 seedInitialAdmin();
 
 export function resetOrEnsureAdmin(
   email: string,
-  password = 'Admin@123456',
+  password = process.env.ADMIN_PASSWORD || 'Admin@123456',
   fullName = 'Quản Trị Viên Hệ Thống (Super Admin)'
 ): UserRecord {
   const normalized = email.toLowerCase().trim();
@@ -176,15 +195,15 @@ export function resetOrEnsureAdmin(
   memoryUsers.set(normalized, adminUser);
   clearFailedAttempts(normalized);
   persistUsers();
-  console.log(`👑 Super Admin account ready & reset: ${normalized} / ${password} (Role: ADMIN, Status: ACTIVE)`);
+  console.log(`👑 Super Admin account ready & secured: ${normalized} (Role: ADMIN, Status: ACTIVE)`);
   return adminUser;
 }
 
 function seedInitialAdmin() {
   const defaultAdminEmails = [
     'admin@olympia.vn',
-    '105726000.trongtin@gmail.com',
-    'admin@gmail.com'
+    'ng.trongtin.2006@gmail.com',
+    '105726000.trongtin@gmail.com'
   ];
   
   if (process.env.ADMIN_EMAIL) {
@@ -195,7 +214,7 @@ function seedInitialAdmin() {
     const isTrongTin = email.includes('trongtin');
     resetOrEnsureAdmin(
       email,
-      'Admin@123456',
+      process.env.ADMIN_PASSWORD || 'Admin@123456',
       isTrongTin ? 'Trọng Tín (Super Admin)' : 'Quản Trị Viên Hệ Thống (Super Admin)'
     );
   }
@@ -385,13 +404,16 @@ export async function createUser(data: {
   fullName: string;
 }): Promise<{ user: UserRecord; verificationCode: string }> {
   const normalizedEmail = data.email.toLowerCase().trim();
+  if (PROTECTED_ADMIN_EMAILS.has(normalizedEmail)) {
+    throw new Error('Email này là tài khoản quản trị hệ thống mặc định được bảo vệ. Không thể đăng ký mới.');
+  }
   const { hash, salt } = hashPassword(data.password);
   
   const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
   const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   
-  // Determine initial status based on approval mode
-  const initialStatus: UserStatus = memorySettings.approvalMode === 'AUTO' ? 'ACTIVE' : 'PENDING';
+  // All newly registered accounts strictly require Admin approval
+  const initialStatus: UserStatus = 'PENDING';
 
   const userRecord: UserRecord = {
     id: userId,
@@ -470,7 +492,10 @@ export async function verifyUserEmail(email: string, code: string): Promise<{ su
     }
   }
 
-  return { success: true, message: 'Xác thực email thành công! Bạn có thể đăng nhập ngay bây giờ.' };
+  return {
+    success: true,
+    message: 'Xác thực email thành công! Tài khoản của bạn hiện đang chờ Quản Trị Viên (Admin) phê duyệt trước khi có thể đăng nhập.'
+  };
 }
 
 export function createSession(user: UserRecord): UserSession {
@@ -666,6 +691,10 @@ export function getAllUsersSafe() {
 export function updateUserStatus(userId: string, newStatus: UserStatus): boolean {
   const user = findUserById(userId);
   if (!user) return false;
+  if (isProtectedAdmin(userId) && newStatus !== 'ACTIVE') {
+    console.warn(`🛡️ Từ chối thay đổi trạng thái của tài khoản Quản trị viên mặc định [${user.email}]`);
+    return false;
+  }
   user.status = newStatus;
   memoryUsers.set(user.email.toLowerCase(), user);
   persistUsers();
@@ -675,6 +704,10 @@ export function updateUserStatus(userId: string, newStatus: UserStatus): boolean
 export function updateUserRole(userId: string, newRole: UserRole): boolean {
   const user = findUserById(userId);
   if (!user) return false;
+  if (isProtectedAdmin(userId) && newRole !== 'ADMIN') {
+    console.warn(`🛡️ Từ chối hạ quyền tài khoản Quản trị viên mặc định [${user.email}]`);
+    return false;
+  }
   user.role = newRole;
   memoryUsers.set(user.email.toLowerCase(), user);
   persistUsers();
@@ -684,6 +717,11 @@ export function updateUserRole(userId: string, newRole: UserRole): boolean {
 export function updateUserProfile(userId: string, data: { fullName?: string; email?: string; status?: UserStatus; role?: UserRole }): boolean {
   const user = findUserById(userId);
   if (!user) return false;
+  if (isProtectedAdmin(userId)) {
+    // Cannot demote or ban protected root admin
+    if (data.role && data.role !== 'ADMIN') delete data.role;
+    if (data.status && data.status !== 'ACTIVE') delete data.status;
+  }
   if (data.fullName) user.fullName = data.fullName.trim();
   if (data.status) user.status = data.status;
   if (data.role) user.role = data.role;
@@ -695,6 +733,10 @@ export function updateUserProfile(userId: string, data: { fullName?: string; ema
 export function deleteUserById(userId: string): boolean {
   const user = findUserById(userId);
   if (!user) return false;
+  if (isProtectedAdmin(userId)) {
+    console.warn(`🛡️ Từ chối xóa tài khoản Quản trị viên mặc định [${user.email}]`);
+    return false;
+  }
   memoryUsers.delete(user.email.toLowerCase());
   persistUsers();
   // Clear any active sessions
