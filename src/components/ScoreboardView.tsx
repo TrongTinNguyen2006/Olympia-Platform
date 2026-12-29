@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useGameSocket } from '../hooks/useGameSocket.js';
 import { Check, Trophy } from 'lucide-react';
 import { motion } from 'motion/react';
+import { resolveDisplayedRound } from '../utils/roundDisplay.js';
 
 interface ScoreboardViewProps {
   initialPosition?: 1 | 2 | 3 | 4;
@@ -90,7 +91,7 @@ export default function ScoreboardView({ initialPosition }: ScoreboardViewProps)
   // Determine Buzzer status (Giành quyền trả lời)
   const isBuzzedForMe = useMemo(() => {
     if (!matchState) return false;
-    const round = matchState.currentRound;
+    const round = resolveDisplayedRound(matchState);
 
     // 1. General & Collective buzzer
     if (matchState.buzzedPlayer === position) {
@@ -135,7 +136,7 @@ export default function ScoreboardView({ initialPosition }: ScoreboardViewProps)
   // Determine Disqualified / Lost Turn status (Bị loại / Mất lượt / Mất quyền trả lời)
   const isEliminatedOrLostTurn = useMemo(() => {
     if (!matchState) return false;
-    const round = matchState.currentRound;
+    const round = resolveDisplayedRound(matchState);
 
     // 1. Khởi động (Collective)
     if (round === 'KHOI_DONG') {

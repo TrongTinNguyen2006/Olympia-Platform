@@ -449,22 +449,21 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
     });
   }, [matchState?.audioConfig, matchState?.currentRound]);
 
-  // Effect: Safeguard to immediately pause Tang Toc countdown sounds when a contestant buzzes or timer stops
-  const prevTimerRunningTT = useRef<boolean>(false);
+  // Effect: Safeguard to immediately pause Tang Toc countdown sounds ONLY when a contestant buzzes.
+  // Do NOT pause when the timer naturally reaches 0 so the audio track plays through to the end.
+  // (Manual pause/reset are explicitly handled via server audio events.)
   useEffect(() => {
     if (matchState?.currentRound === 'TANG_TOC') {
       const isBuzzed = !!(matchState.buzzerState === 'BUZZED' || matchState.buzzedPlayer || matchState.tang_toc?.buzzedPlayer);
-      const isTimerRunning = !!matchState.isTimerRunning;
 
-      if (isBuzzed || (!isTimerRunning && prevTimerRunningTT.current)) {
+      if (isBuzzed) {
         pauseSoundLocal('Acceleration_10Seconds');
         pauseSoundLocal('Acceleration_20Seconds');
         pauseSoundLocal('Acceleration_30Seconds');
         pauseSoundLocal('Acceleration_40Seconds');
       }
-      prevTimerRunningTT.current = isTimerRunning;
     }
-  }, [matchState?.currentRound, matchState?.buzzerState, matchState?.buzzedPlayer, matchState?.tang_toc?.buzzedPlayer, matchState?.isTimerRunning, pauseSoundLocal]);
+  }, [matchState?.currentRound, matchState?.buzzerState, matchState?.buzzedPlayer, matchState?.tang_toc?.buzzedPlayer, pauseSoundLocal]);
 
   // Admin Trigger methods
   const triggerPlaySound = useCallback((soundId: string) => {

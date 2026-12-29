@@ -7,6 +7,7 @@ const USERS_FILE = path.join(process.cwd(), 'users_db.json');
 const SESSIONS_FILE = path.join(process.cwd(), 'sessions_db.json');
 const SETTINGS_FILE = path.join(process.cwd(), 'settings_db.json');
 const ANNOUNCEMENTS_FILE = path.join(process.cwd(), 'announcements_db.json');
+const ROLE_TOKEN_EPOCHS_FILE = path.join(process.cwd(), 'role_token_epochs.json');
 const JWT_SECRET = process.env.JWT_SECRET || 'OLYMPIA_SECURE_AUTH_SECRET_2026_KEY';
 
 export type UserStatus = 'ACTIVE' | 'PENDING' | 'BANNED';
@@ -60,6 +61,33 @@ export interface Announcement {
 const memoryUsers = new Map<string, UserRecord>(); // key: lowercase email
 const memorySessions = new Map<string, UserSession>(); // key: session token
 const failedLoginAttempts = new Map<string, { count: number; lockUntil: number }>();
+const roleTokenMinTimestamp = new Map<string, number>();
+
+if (fs.existsSync(ROLE_TOKEN_EPOCHS_FILE)) {
+  try {
+    const raw = fs.readFileSync(ROLE_TOKEN_EPOCHS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    for (const [uid, ts] of Object.entries(parsed)) {
+      if (typeof ts === 'number' && Number.isFinite(ts)) {
+        roleTokenMinTimestamp.set(uid, ts);
+      }
+    }
+  } catch (e) {
+    console.error('Failed to read role_token_epochs.json:', e);
+  }
+}
+
+function persistRoleTokenEpochs() {
+  try {
+    const obj: Record<string, number> = {};
+    for (const [k, v] of roleTokenMinTimestamp.entries()) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(ROLE_TOKEN_EPOCHS_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch (e) {
+    console.error('Failed to write role_token_epochs.json:', e);
+  }
+}
 
 // Default system settings (Approval mode is MANUAL: all new users require Admin approval)
 let memorySettings: SystemSettings = {
@@ -323,8 +351,18 @@ export function validatePassword(password: string): { valid: boolean; message?: 
 }
 
 // Role Token Generator & Verifier for URL Obfuscation & Security
+export function rotateUserRoleTokens(userId: string): number {
+  const prev = roleTokenMinTimestamp.get(userId) || 0;
+  const nextTs = Math.max(Date.now() + 1, prev + 1);
+  roleTokenMinTimestamp.set(userId, nextTs);
+  persistRoleTokenEpochs();
+  return nextTs;
+}
+
 export function generateRoleToken(userId: string, role: string): string {
-  const payload = `${userId}:${role}:${Date.now()}`;
+  const minTs = roleTokenMinTimestamp.get(userId) || 0;
+  const ts = Math.max(Date.now(), minTs);
+  const payload = `${userId}:${role}:${ts}`;
   const signature = crypto.createHmac('sha256', JWT_SECRET).update(payload).digest('hex');
   return Buffer.from(JSON.stringify({ payload, signature })).toString('base64url');
 }
@@ -338,8 +376,13 @@ export function verifyRoleToken(tokenStr: string, expectedRole?: string): { vali
     
     if (signature === expectedSignature) {
       const [userId, role, timestamp] = payload.split(':');
+      const tokenTs = Number(timestamp);
+      const minTs = roleTokenMinTimestamp.get(userId) || 0;
+      if (!Number.isFinite(tokenTs) || tokenTs < minTs) {
+        return { valid: false };
+      }
       // Token valid for 30 days
-      if (Date.now() - Number(timestamp) > 30 * 24 * 3600 * 1000) {
+      if (Date.now() - tokenTs > 30 * 24 * 3600 * 1000) {
         return { valid: false };
       }
       if (expectedRole && expectedRole !== role && role !== 'ADMIN') {

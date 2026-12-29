@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { MediaAttachment, MediaControlState } from '../types.js';
 import { Volume2, Image as ImageIcon, Music } from 'lucide-react';
+import { isMediaPlayingForRound, shouldPauseAudioOnTimerStop, shouldResetVideoOnTimerStart } from '../utils/roundDisplay.js';
 
 interface UniversalMediaPlayerProps {
   media?: MediaAttachment;
@@ -125,9 +126,13 @@ export default function UniversalMediaPlayer({
   }
 
   // Determine active playback state:
-  // - If mediaControl explicitly requested play, or timer is currently running, or Khoi Dong, or preview (no round).
-  const isKhoiDong = round === 'KHOI_DONG';
-  const isPlaying = !!(mediaControl?.isPlaying || isTimerRunning || isKhoiDong || !round);
+  // - In VCNV, playback strictly follows explicit Play/Pause buttons (mediaControl.isPlaying).
+  // - Other rounds also play while timer is running, in Khoi Dong, or in preview (no round).
+  const isPlaying = isMediaPlayingForRound({
+    round,
+    mediaControlPlaying: mediaControl?.isPlaying,
+    isTimerRunning,
+  });
 
   const mediaKey = mediaControl?.key ?? 0;
   const isMuted = round === 'TANG_TOC';
@@ -226,10 +231,10 @@ export default function UniversalMediaPlayer({
     };
   }, [type, ytEmbedUrl, isPlaying, cleanUrl]);
 
-  // Automatically pause audio in VCNV and VE_DICH when the timer stops
+  // Automatically pause audio in VE_DICH when the timer stops (VCNV audio is manual only)
   const prevIsTimerRunningAudio = useRef(isTimerRunning);
   useEffect(() => {
-    if (type === 'audio' && (round === 'VCNV' || round === 'VE_DICH')) {
+    if (type === 'audio' && shouldPauseAudioOnTimerStop(round)) {
       if (!isTimerRunning && prevIsTimerRunningAudio.current) {
         if (audioRef.current) {
           audioRef.current.pause();
@@ -258,7 +263,7 @@ export default function UniversalMediaPlayer({
   useEffect(() => {
     if (type === 'video' && videoRef.current && !ytEmbedUrl && !driveEmbedUrl && !vimeoEmbedUrl) {
       if (isPlaying) {
-        if (!prevIsTimerRunning.current && isTimerRunning) {
+        if (shouldResetVideoOnTimerStart(round) && !prevIsTimerRunning.current && isTimerRunning) {
           try {
             videoRef.current.currentTime = 0;
           } catch (e) {}
@@ -272,7 +277,7 @@ export default function UniversalMediaPlayer({
       }
     }
     prevIsTimerRunning.current = isTimerRunning;
-  }, [isPlaying, isTimerRunning, type, ytEmbedUrl, driveEmbedUrl, vimeoEmbedUrl]);
+  }, [isPlaying, isTimerRunning, round, type, ytEmbedUrl, driveEmbedUrl, vimeoEmbedUrl]);
 
   useEffect(() => {
     if (type === 'video' && videoRef.current && !ytEmbedUrl && !driveEmbedUrl && !vimeoEmbedUrl && mediaKey > 0) {

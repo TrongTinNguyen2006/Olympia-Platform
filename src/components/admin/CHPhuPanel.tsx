@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MatchState, SocketEvent, CHPhuRuleMode } from '../../types.js';
-import { Play, Check, X, ShieldAlert, Users, Radio, Eye, EyeOff, AlertTriangle, Volume2, Square, Trophy, Sparkles, RefreshCw } from 'lucide-react';
+import { Play, Check, X, ShieldAlert, Users, Radio, Eye, EyeOff, AlertTriangle, Volume2, Square, Trophy, Sparkles, RefreshCw, Bell } from 'lucide-react';
 import ShootoutScoreDots, { ImprovedScoreDots } from '../ShootoutScoreDots.js';
 
 interface CHPhuPanelProps {
@@ -517,12 +517,13 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                 </div>
               </div>
             ) : matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer ? (
-              <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center space-y-3">
-                <span className="text-xs bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-bold uppercase inline-block">
-                  🚨 THÍ SINH ĐÃ GIÀNH CHUÔNG!
+              <div className="p-4 bg-amber-400/20 border-2 border-amber-400 rounded-xl text-center space-y-3 shadow-[0_0_24px_rgba(251,191,36,0.3)] animate-pulse">
+                <span className="text-xs bg-amber-400 text-slate-950 px-3 py-1 rounded-full font-black uppercase inline-flex items-center gap-1.5 shadow-md">
+                  <Bell className="w-3.5 h-3.5 fill-current" />
+                  <span>{matchState.players[matchState.buzzedPlayer as 1 | 2 | 3 | 4]?.name || `Bàn ${matchState.buzzedPlayer}`} bấm chuông</span>
                 </span>
-                <p className="text-sm font-bold text-white leading-relaxed">
-                  Bàn số {matchState.buzzedPlayer} ({matchState.players[matchState.buzzedPlayer as 1 | 2 | 3 | 4]?.name}) nhấn chuông!
+                <p className="text-xs font-bold text-amber-200/90">
+                  Bàn số {matchState.buzzedPlayer}
                 </p>
 
                 <div className="flex items-center justify-center gap-2 pt-1">

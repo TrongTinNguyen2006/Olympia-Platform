@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MatchState, SocketEvent } from '../../types.js';
-import { Award, AlertTriangle, Star, Check, Play, Clock, HelpCircle, RefreshCw, LogOut, Eye, Volume2, Square, Plus, Trash2, Edit3, RotateCcw, Settings } from 'lucide-react';
+import { Award, AlertTriangle, Star, Check, Play, Clock, HelpCircle, RefreshCw, LogOut, Eye, Volume2, Square, Plus, Trash2, Edit3, RotateCcw, Settings, Bell } from 'lucide-react';
 import HelpTip from './HelpTip.js';
 import BorderTimer from '../BorderTimer.js';
 
@@ -763,12 +763,19 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
           </div>
 
           {matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer ? (
-            <div className="p-3.5 bg-red-500/10 border border-red-500/30 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3" id="claim-active-buzzed">
-              <div className="min-w-0">
-                <h4 className="text-xs font-bold text-red-300 uppercase tracking-wider">🚨 ĐÃ CÓ NGƯỜI GIÀNH QUYỀN TRẢ LỜI:</h4>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Thí sinh ở vị trí <strong className="text-white">bàn {matchState.buzzedPlayer} ({matchState.players[matchState.buzzedPlayer]?.name})</strong> đã bấm chuông giành quyền!
-                </p>
+            <div className="p-3.5 bg-amber-400/20 border-2 border-amber-400 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-[0_0_24px_rgba(251,191,36,0.3)]" id="claim-active-buzzed">
+              <div className="min-w-0 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 animate-pulse shadow-md">
+                  <Bell className="w-5 h-5 fill-current" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-black text-amber-300 truncate">
+                    {matchState.players[matchState.buzzedPlayer]?.name || `Bàn ${matchState.buzzedPlayer}`} bấm chuông giành quyền!
+                  </h4>
+                  <p className="text-[11px] text-amber-100/80 font-semibold">
+                    Bàn số {matchState.buzzedPlayer}
+                  </p>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">

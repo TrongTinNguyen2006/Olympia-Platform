@@ -18,7 +18,8 @@ import {
   Sparkles,
   Volume2,
   Image as ImageIcon,
-  Video as VideoIcon
+  Video as VideoIcon,
+  Bell
 } from 'lucide-react';
 import { MatchState, SocketEvent, DauTriEndRule } from '../../types.js';
 import RoundSoundPanel from './RoundSoundPanel.js';
@@ -407,21 +408,29 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
               )}
 
               {/* Buzzer Status & Control for Current Main Question */}
-              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div className={`rounded-xl p-4 space-y-3 border transition-all ${
+                dauTri.buzzedPlayer
+                  ? 'bg-amber-400/15 border-2 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.28)]'
+                  : 'bg-slate-950/80 border-slate-800'
+              }`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <div className={`w-3 h-3 rounded-full ${
-                      dauTri.buzzedPlayer 
-                        ? 'bg-amber-400 animate-ping' 
-                        : !dauTri.buzzerLocked 
-                        ? 'bg-emerald-400 animate-pulse' 
-                        : 'bg-slate-600'
-                    }`} />
-                    <span className="text-xs font-bold text-slate-200 uppercase">
-                      {dauTri.buzzedPlayer 
-                        ? `THÍ SINH BẤM CHUÔNG: ${state.players[dauTri.buzzedPlayer]?.name || `Vị trí ${dauTri.buzzedPlayer}`}` 
-                        : !dauTri.buzzerLocked 
-                        ? 'CHUÔNG ĐANG MỞ (SẴN SÀNG NHẬN TÍN HIỆU)' 
+                    {dauTri.buzzedPlayer ? (
+                      <span className="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 animate-pulse">
+                        <Bell className="w-4 h-4 fill-current" />
+                      </span>
+                    ) : (
+                      <div className={`w-3 h-3 rounded-full ${
+                        !dauTri.buzzerLocked
+                          ? 'bg-emerald-400 animate-pulse'
+                          : 'bg-slate-600'
+                      }`} />
+                    )}
+                    <span className={`text-xs font-black uppercase ${dauTri.buzzedPlayer ? 'text-amber-300 text-sm' : 'text-slate-200'}`}>
+                      {dauTri.buzzedPlayer
+                        ? `${state.players[dauTri.buzzedPlayer]?.name || `Bàn ${dauTri.buzzedPlayer}`} bấm chuông (Bàn ${dauTri.buzzedPlayer})`
+                        : !dauTri.buzzerLocked
+                        ? 'CHUÔNG ĐANG MỞ (SẴN SÀNG NHẬN TÍN HIỆU)'
                         : 'CHUÔNG ĐANG KHÓA'}
                     </span>
                   </div>

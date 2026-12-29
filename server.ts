@@ -29,6 +29,7 @@ import {
   destroySession,
   generateRoleToken,
   verifyRoleToken,
+  rotateUserRoleTokens,
   saveUserMatch,
   deleteUserMatch,
   getUserMatches,
@@ -427,6 +428,44 @@ app.get('/api/auth/me', (req, res) => {
     },
     roleTokens
   });
+});
+
+// Rotate all role tokens for the authenticated user (invalidates previously issued sub-web links)
+app.post('/api/auth/rotate-role-tokens', (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : (req.body?.sessionToken as string);
+
+    if (!token) {
+      return res.status(401).json({ success: false, message: 'Chưa đăng nhập.' });
+    }
+
+    const session = getSession(token);
+    if (!session) {
+      return res.status(401).json({ success: false, message: 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.' });
+    }
+
+    rotateUserRoleTokens(session.userId);
+
+    const roleTokens = {
+      ADMIN: generateRoleToken(session.userId, 'ADMIN'),
+      KHO_DE: generateRoleToken(session.userId, 'KHO_DE'),
+      MC: generateRoleToken(session.userId, 'MC'),
+      PLAYER: generateRoleToken(session.userId, 'PLAYER'),
+      VIEWER: generateRoleToken(session.userId, 'VIEWER'),
+      OVERLAY: generateRoleToken(session.userId, 'OVERLAY'),
+      BANG_DIEM: generateRoleToken(session.userId, 'BANG_DIEM'),
+      SCOREBOARD: generateRoleToken(session.userId, 'BANG_DIEM')
+    };
+
+    return res.json({
+      success: true,
+      message: 'Đã làm mới và vô hiệu hóa toàn bộ đường dẫn web con cũ!',
+      roleTokens
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: (error as Error).message });
+  }
 });
 
 // Logout endpoint with session termination broadcast

@@ -17,10 +17,23 @@ import {
   DauTriQuestion,
   DauTriBonusPack,
   DauTriBonusQuestion,
+  VuotChuongNgaiVat,
   SocketEvent
 } from '../../types.js';
 import { textToGmdtMatMa } from '../../utils/gmdt.js';
 import { safeFetchJson } from '../../utils/api.js';
+import {
+  parseJeopardySheetRows,
+  getNormalizedVcnvList,
+  createEmptyVcnv,
+  parseVcnvSheetRows,
+  buildVcnvSheetAoa,
+  parseTangTocTraditionalSheetRows,
+  buildTangTocTraditionalSheetAoa,
+  parseTangTocCaiTienSheetRows,
+  buildTangTocCaiTienSheetAoa
+} from '../../utils/questionImport.js';
+import { downloadStyledTemplateXlsx } from '../../utils/excelTemplate.js';
 import { UserProfile } from '../auth/AuthModal.js';
 import { 
   Save, 
@@ -283,6 +296,9 @@ export default function QuestionManager({
 
   // Form states matching MatchDbModel structure
   const [khoiDongQs, setKhoiDongQs] = useState<KhoiDongQuestion[]>([]);
+  const [vcnvList, setVcnvList] = useState<VuotChuongNgaiVat[]>([]);
+  const [activeVcnvEditIdx, setActiveVcnvEditIdx] = useState<number>(0);
+  const [vcnvId, setVcnvId] = useState('CNV_1');
   const [vcnvWord, setVcnvWord] = useState('');
   const [vcnvImage, setVcnvImage] = useState('');
   const [vcnvSoHN, setVcnvSoHN] = useState<4 | 8>(4);
@@ -543,11 +559,17 @@ export default function QuestionManager({
         setMatchName(m.matchName || `Bộ đề ${m.matchCode}`);
         setMatchPassword(m.matchPassword || '123');
         setKhoiDongQs(m.khoi_dong?.cau_hoi || []);
-        setVcnvWord(m.vuot_chuong_ngai_vat?.tu_khoa_chinh || '');
-        setVcnvImage(m.vuot_chuong_ngai_vat?.anh_goc_url || '');
-        setVcnvSoHN(m.vuot_chuong_ngai_vat?.so_hang_ngang === 8 || m.vuot_chuong_ngai_vat?.hang_ngang?.length === 8 ? 8 : 4);
-        setVcnvRows(m.vuot_chuong_ngai_vat?.hang_ngang || []);
+        const normalizedCnvs = getNormalizedVcnvList(m);
+        const firstCnv = normalizedCnvs[0] || createEmptyVcnv(4, 'CNV_1');
+        setVcnvList(normalizedCnvs.length > 0 ? normalizedCnvs : [firstCnv]);
+        setActiveVcnvEditIdx(0);
+        setVcnvId(firstCnv.id || 'CNV_1');
+        setVcnvWord(firstCnv.tu_khoa_chinh || '');
+        setVcnvImage(firstCnv.anh_goc_url || '');
+        setVcnvSoHN(firstCnv.so_hang_ngang === 8 || firstCnv.hang_ngang?.length === 8 ? 8 : 4);
+        setVcnvRows(firstCnv.hang_ngang || []);
         setTangTocQs(m.tang_toc?.cau_hoi || []);
+        setTangTocCaiTienQs(m.tang_toc?.cai_tien_cau_hoi || []);
         setVeDichQs(m.ve_dich?.cau_hoi || []);
         setCauHoiPhuQs(m.cau_hoi_phu?.cau_hoi || []);
         setMediaNgoai(m.media_ngoai || []);
@@ -641,14 +663,14 @@ export default function QuestionManager({
 
     // 4 Tang Toc Qs
     const tt: TangTocQuestion[] = Array.from({ length: 4 }, (_, i) => ({
-      id: i + 1,
+      id: `TT_${i + 1}`,
       noi_dung: '',
       dap_an_dung: '',
       thoi_gian: i < 2 ? 20 : 30
     }));
 
     const ttCaiTien: TangTocCaiTienQuestion[] = Array.from({ length: 4 }, (_, i) => ({
-      id: i + 1,
+      id: `TTCT_${i + 1}`,
       loai_cau_hoi: i % 2 === 0 ? 3 : 4,
       noi_dung: '',
       dap_an_dung: '',
@@ -680,8 +702,19 @@ export default function QuestionManager({
     }));
 
     setKhoiDongQs(kd);
+    const defaultCnv: VuotChuongNgaiVat = {
+      id: 'CNV_1',
+      tu_khoa_chinh: '',
+      anh_goc_url: 'https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800',
+      so_hang_ngang: 4,
+      hang_ngang: vcnv
+    };
+    setVcnvList([defaultCnv]);
+    setActiveVcnvEditIdx(0);
+    setVcnvId('CNV_1');
     setVcnvWord('');
     setVcnvImage('https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800');
+    setVcnvSoHN(4);
     setVcnvRows(vcnv);
     setTangTocQs(tt);
     setTangTocCaiTienQs(ttCaiTien);
@@ -694,10 +727,80 @@ export default function QuestionManager({
     initEmptyChinhPhuc();
   };
 
+  const buildSyncedVcnvList = (): VuotChuongNgaiVat[] => {
+    const activeId = vcnvId.trim() || `CNV_${activeVcnvEditIdx + 1}`;
+    const activeObj: VuotChuongNgaiVat = {
+      id: activeId,
+      tu_khoa_chinh: vcnvWord.trim().toUpperCase(),
+      anh_goc_url: vcnvImage.trim(),
+      so_hang_ngang: vcnvSoHN,
+      hang_ngang: vcnvRows
+    };
+    const next = [...vcnvList];
+    if (next.length === 0) return [activeObj];
+    const safeIdx = Math.max(0, Math.min(activeVcnvEditIdx, next.length - 1));
+    next[safeIdx] = activeObj;
+    return next.map((item, idx) => ({
+      ...item,
+      id: (item.id && String(item.id).trim()) ? String(item.id).trim() : `CNV_${idx + 1}`
+    }));
+  };
+
+  const selectVcnvForEdit = (targetIdx: number) => {
+    const synced = buildSyncedVcnvList();
+    if (targetIdx < 0 || targetIdx >= synced.length) return;
+    const chosen = synced[targetIdx];
+    setVcnvList(synced);
+    setActiveVcnvEditIdx(targetIdx);
+    setVcnvId(chosen.id || `CNV_${targetIdx + 1}`);
+    setVcnvWord(chosen.tu_khoa_chinh || '');
+    setVcnvImage(chosen.anh_goc_url || '');
+    setVcnvSoHN(chosen.so_hang_ngang === 8 || chosen.hang_ngang?.length === 8 ? 8 : 4);
+    setVcnvRows(chosen.hang_ngang || []);
+  };
+
+  const handleAddVcnv = (soHN: 4 | 8 = 4) => {
+    const synced = buildSyncedVcnvList();
+    const nextNum = synced.length + 1;
+    let candidateId = `CNV_${nextNum}`;
+    let bump = nextNum;
+    const existingIds = new Set(synced.map((c) => String(c.id || '').toUpperCase()));
+    while (existingIds.has(candidateId.toUpperCase())) {
+      bump++;
+      candidateId = `CNV_${bump}`;
+    }
+    const newCnv = createEmptyVcnv(soHN, candidateId);
+    const next = [...synced, newCnv];
+    const newIdx = next.length - 1;
+    setVcnvList(next);
+    setActiveVcnvEditIdx(newIdx);
+    setVcnvId(candidateId);
+    setVcnvWord(newCnv.tu_khoa_chinh);
+    setVcnvImage(newCnv.anh_goc_url);
+    setVcnvSoHN(soHN);
+    setVcnvRows(newCnv.hang_ngang);
+  };
+
+  const handleDeleteVcnv = (targetIdx: number) => {
+    const synced = buildSyncedVcnvList();
+    if (synced.length <= 1) return;
+    const next = synced.filter((_, idx) => idx !== targetIdx);
+    const newIdx = Math.max(0, Math.min(targetIdx, next.length - 1));
+    const chosen = next[newIdx];
+    setVcnvList(next);
+    setActiveVcnvEditIdx(newIdx);
+    setVcnvId(chosen.id || `CNV_${newIdx + 1}`);
+    setVcnvWord(chosen.tu_khoa_chinh || '');
+    setVcnvImage(chosen.anh_goc_url || '');
+    setVcnvSoHN(chosen.so_hang_ngang === 8 || chosen.hang_ngang?.length === 8 ? 8 : 4);
+    setVcnvRows(chosen.hang_ngang || []);
+  };
+
   // Silent Auto-Save handler
   const handleAutoSave = async () => {
     if (!matchCode.trim()) return;
     const finalName = matchName.trim() || `Bộ đề ${matchCode.trim().toUpperCase()}`;
+    const syncedCnvs = buildSyncedVcnvList();
     const payload: MatchDbModel = {
       matchCode: matchCode.trim().toUpperCase(),
       matchName: finalName,
@@ -706,12 +809,8 @@ export default function QuestionManager({
       ownerEmail: currentUserState?.email,
       ownerName: currentUserState?.fullName,
       khoi_dong: { cau_hoi: khoiDongQs },
-      vuot_chuong_ngai_vat: {
-        tu_khoa_chinh: vcnvWord.trim().toUpperCase(),
-        anh_goc_url: vcnvImage.trim(),
-        so_hang_ngang: vcnvSoHN,
-        hang_ngang: vcnvRows
-      },
+      vuot_chuong_ngai_vat: syncedCnvs[0],
+      vcnv_list: syncedCnvs,
       tang_toc: { cau_hoi: tangTocQs, cai_tien_cau_hoi: tangTocCaiTienQs },
       ve_dich: { cau_hoi: veDichQs },
       cau_hoi_phu: { cau_hoi: cauHoiPhuQs },
@@ -766,7 +865,7 @@ export default function QuestionManager({
     };
   }, [
     matchCode, matchName,
-    khoiDongQs, vcnvWord, vcnvImage, vcnvSoHN, vcnvRows,
+    khoiDongQs, vcnvList, activeVcnvEditIdx, vcnvId, vcnvWord, vcnvImage, vcnvSoHN, vcnvRows,
     tangTocQs, tangTocCaiTienQs, veDichQs, cauHoiPhuQs,
     jeopardyBoardSize, jeopardyCategories, maTranKepQs, dapAnNhieu,
     chinhPhucDeQs, chinhPhucTrungBinhQs, chinhPhucKhoQs, gmdtQs,
@@ -784,6 +883,8 @@ export default function QuestionManager({
     setStatus({ type: 'info', message: 'Đang lưu dữ liệu đề lên máy chủ & tài khoản...' });
 
     const finalName = matchName.trim() || `Bộ đề ${matchCode.trim().toUpperCase()}`;
+    const syncedCnvs = buildSyncedVcnvList();
+    setVcnvList(syncedCnvs);
     const payload: MatchDbModel = {
       matchCode: matchCode.trim().toUpperCase(),
       matchName: finalName,
@@ -792,12 +893,8 @@ export default function QuestionManager({
       ownerEmail: currentUserState?.email,
       ownerName: currentUserState?.fullName,
       khoi_dong: { cau_hoi: khoiDongQs },
-      vuot_chuong_ngai_vat: {
-        tu_khoa_chinh: vcnvWord.trim().toUpperCase(),
-        anh_goc_url: vcnvImage.trim(),
-        so_hang_ngang: vcnvSoHN,
-        hang_ngang: vcnvRows
-      },
+      vuot_chuong_ngai_vat: syncedCnvs[0],
+      vcnv_list: syncedCnvs,
       tang_toc: { cau_hoi: tangTocQs, cai_tien_cau_hoi: tangTocCaiTienQs },
       ve_dich: { cau_hoi: veDichQs },
       cau_hoi_phu: { cau_hoi: cauHoiPhuQs },
@@ -886,10 +983,17 @@ export default function QuestionManager({
         if (data.match) {
           const m = data.match as MatchDbModel;
           setKhoiDongQs(m.khoi_dong?.cau_hoi || []);
-          setVcnvWord(m.vuot_chuong_ngai_vat?.tu_khoa_chinh || '');
-          setVcnvImage(m.vuot_chuong_ngai_vat?.anh_goc_url || '');
-          setVcnvRows(m.vuot_chuong_ngai_vat?.hang_ngang || []);
+          const normalizedCnvs = getNormalizedVcnvList(m);
+          const firstCnv = normalizedCnvs[0] || createEmptyVcnv(4, 'CNV_1');
+          setVcnvList(normalizedCnvs.length > 0 ? normalizedCnvs : [firstCnv]);
+          setActiveVcnvEditIdx(0);
+          setVcnvId(firstCnv.id || 'CNV_1');
+          setVcnvWord(firstCnv.tu_khoa_chinh || '');
+          setVcnvImage(firstCnv.anh_goc_url || '');
+          setVcnvSoHN(firstCnv.so_hang_ngang === 8 || firstCnv.hang_ngang?.length === 8 ? 8 : 4);
+          setVcnvRows(firstCnv.hang_ngang || []);
           setTangTocQs(m.tang_toc?.cau_hoi || []);
+          setTangTocCaiTienQs(m.tang_toc?.cai_tien_cau_hoi || []);
           setVeDichQs(m.ve_dich?.cau_hoi || []);
           setCauHoiPhuQs(m.cau_hoi_phu?.cau_hoi || []);
           saveLocalBackup(m);
@@ -1325,49 +1429,29 @@ export default function QuestionManager({
     const kdWs = XLSX.utils.json_to_sheet(kdData);
     XLSX.utils.book_append_sheet(wb, kdWs, "Khởi Động");
 
-    // 2. VCNV sheet
-    const vcnvMeta = [
-      ["Từ Khóa Chính Chướng Ngại Vật", vcnvWord || ""],
-      ["Ảnh Nền Gốc URL", vcnvImage || ""],
-      ["Số HN", vcnvSoHN || 4],
-      ["ID Hàng Ngang", "Câu Hỏi Gợi Ý", "Đáp Án", "Số Ký Tự Ô Chữ", "Đường Dẫn Media (URL)", "Loại Media (image/audio/video)"]
+    // 2. VCNV sheet (single sheet, unlimited copy-pasteable CNVs with unique Mã CNV)
+    const allCnvs = buildSyncedVcnvList();
+    const vcnvWs = XLSX.utils.aoa_to_sheet(buildVcnvSheetAoa(allCnvs));
+    vcnvWs['!cols'] = [
+      { wch: 14 }, { wch: 28 }, { wch: 36 }, { wch: 12 }, { wch: 14 },
+      { wch: 45 }, { wch: 20 }, { wch: 10 }, { wch: 32 }, { wch: 20 }
     ];
-    const vcnvRowsAoa = vcnvRows.map((r) => [
-      r.id,
-      r.cau_hoi || "",
-      r.dap_an || "",
-      r.so_ky_tu || 5,
-      r.media?.url || "",
-      r.media?.type || "image"
-    ]);
-    const vcnvWs = XLSX.utils.aoa_to_sheet([...vcnvMeta, ...vcnvRowsAoa]);
     XLSX.utils.book_append_sheet(wb, vcnvWs, "Vượt Chướng Ngại Vật");
 
-    // 3. Tăng Tốc sheet
-    const ttData = tangTocQs.map((q) => ({
-      "ID": q.id,
-      "Nội Dung Mô Tả": q.noi_dung || "",
-      "Đáp Án Đúng": q.dap_an_dung || "",
-      "Thời Gian (Giây)": q.thoi_gian || 30,
-      "Giải Thích": q.chu_thich || "",
-      "Đường Dẫn Media (URL)": q.media?.url || "",
-      "Loại Media (image/audio/video)": q.media?.type || "image"
-    }));
-    const ttWs = XLSX.utils.json_to_sheet(ttData);
+    // 3. Tăng Tốc sheet (unlimited rows with unique ID)
+    const ttWs = XLSX.utils.aoa_to_sheet(buildTangTocTraditionalSheetAoa(tangTocQs));
+    ttWs['!cols'] = [
+      { wch: 14 }, { wch: 48 }, { wch: 24 }, { wch: 16 }, { wch: 36 },
+      { wch: 32 }, { wch: 20 }, { wch: 32 }, { wch: 20 }
+    ];
     XLSX.utils.book_append_sheet(wb, ttWs, "Tăng Tốc");
 
-    // 3.5 Tăng Tốc - Cải Tiến sheet
-    const ttCaiTienAoa: any[][] = [];
-    tangTocCaiTienQs.forEach((q) => {
-      ttCaiTienAoa.push([q.id, q.noi_dung || "", q.dap_an_dung || "", q.loai_cau_hoi || 3]);
-      ttCaiTienAoa.push(["STT Gợi Ý", "Nội Dung Gợi Ý", "Media URL (nếu có)"]);
-      for (let h = 1; h <= 4; h++) {
-        const g = q.goi_y.find(item => item.stt === h);
-        ttCaiTienAoa.push([h, g?.noi_dung || "", g?.media?.url || ""]);
-      }
-      ttCaiTienAoa.push([]);
-    });
-    const ttCaiTienWs = XLSX.utils.aoa_to_sheet(ttCaiTienAoa);
+    // 3.5 Tăng Tốc - Cải Tiến sheet (unlimited questions with unique Mã Câu Hỏi)
+    const ttCaiTienWs = XLSX.utils.aoa_to_sheet(buildTangTocCaiTienSheetAoa(tangTocCaiTienQs));
+    ttCaiTienWs['!cols'] = [
+      { wch: 16 }, { wch: 14 }, { wch: 38 }, { wch: 22 }, { wch: 12 },
+      { wch: 45 }, { wch: 32 }, { wch: 20 }
+    ];
     XLSX.utils.book_append_sheet(wb, ttCaiTienWs, "Tăng tốc_Cải tiến");
 
     // 4. Về Đích sheet
@@ -1578,8 +1662,8 @@ export default function QuestionManager({
     // 7. Cài đặt sheet
     const settingsData = [
       { "Phần / Vòng Thi": "Khởi Động", "Mã Vòng": "KHOI_DONG", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Khởi Động, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Vượt Chướng Ngại Vật", "Mã Vòng": "VCNV", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật VCNV, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Tăng Tốc", "Mã Vòng": "TANG_TOC", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Tăng Tốc, 0 để giữ nguyên" },
+      { "Phần / Vòng Thi": "Vượt Chướng Ngại Vật", "Mã Vòng": "VCNV", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật VCNV. Mỗi CNV có 1 'Mã CNV' riêng (vd CNV_1, CNV_2...); có thể copy-paste không giới hạn CNV trong cùng sheet." },
+      { "Phần / Vòng Thi": "Tăng Tốc", "Mã Vòng": "TANG_TOC", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Tăng Tốc. Mỗi câu có 1 'ID' riêng (vd TT_1, TTCT_1...); có thể copy-paste không giới hạn số câu." },
       { "Phần / Vòng Thi": "Về Đích", "Mã Vòng": "VE_DICH", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Về Đích, 0 để giữ nguyên" },
       { "Phần / Vòng Thi": "Câu Hỏi Phụ", "Mã Vòng": "CH_PHU", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Câu Hỏi Phụ, 0 để giữ nguyên" },
       { "Phần / Vòng Thi": "Media Ngoài", "Mã Vòng": "MEDIA", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật danh sách Media ngoài, 0 để giữ nguyên" },
@@ -1594,952 +1678,15 @@ export default function QuestionManager({
     XLSX.writeFile(wb, `olympia_de_thi_${matchCode}.xlsx`);
   };
 
-  // Export a professional, blank template file with highly detailed realistic sample rows for user reference
-  const downloadExcelTemplate = () => {
-    const wb = XLSX.utils.book_new();
-
-    // 1. Khởi Động template sheet
-    const kdSamples = [
-      {
-        "ID": "KD_1",
-        "Lĩnh Vực": "Toán",
-        "Nội Dung Câu Hỏi": "Có bao nhiêu số nguyên tố nhỏ hơn 10?",
-        "Đáp Án Đúng": "4",
-        "Chú Thích": "Các số nguyên tố đó là: 2, 3, 5, 7.",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      },
-      {
-        "ID": "KD_2",
-        "Lĩnh Vực": "Văn",
-        "Nội Dung Câu Hỏi": "Tác phẩm Truyện Kiều của ai?",
-        "Đáp Án Đúng": "NGUYỄN DU",
-        "Chú Thích": "Thi hào dân tộc Nguyễn Du.",
-        "Đường Dẫn Media (URL)": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Portrait_of_Nguyen_Du.jpg",
-        "Loại Media (image/audio/video)": "image"
-      }
-    ];
-    // Fill up the rest with empty templates
-    for (let i = 3; i <= 36; i++) {
-      kdSamples.push({
-        "ID": `KD_${i}`,
-        "Lĩnh Vực": LING_VUC_OPTIONS[(i - 1) % LING_VUC_OPTIONS.length],
-        "Nội Dung Câu Hỏi": "",
-        "Đáp Án Đúng": "",
-        "Chú Thích": "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
+  // Export styled blank 13-sheet .xlsx template matching the exact visual layout requested
+  const downloadExcelTemplate = async () => {
+    try {
+      await downloadStyledTemplateXlsx("olympia_mau_de_thi_chuan.xlsx");
+      setStatus({ type: 'success', message: 'Đã tải xuống file mẫu đề thi .xlsx chuẩn.' });
+    } catch (err) {
+      console.error('Error generating styled Excel template:', err);
+      setStatus({ type: 'error', message: 'Không thể tạo file mẫu .xlsx.' });
     }
-    const kdWs = XLSX.utils.json_to_sheet(kdSamples);
-    XLSX.utils.book_append_sheet(wb, kdWs, "Khởi Động");
-
-    // 2. VCNV template sheet
-    const vcnvMeta = [
-      ["Từ Khóa Chính Chướng Ngại Vật", "ĐƯỜNG LÊN ĐỈNH OLYMPIA"],
-      ["Ảnh Nền Gốc URL", "https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800"],
-      ["Số HN", vcnvSoHN || 4],
-      ["ID Hàng Ngang", "Câu Hỏi Gợi Ý", "Đáp Án", "Số Ký Tự Ô Chữ", "Đường Dẫn Media (URL)", "Loại Media (image/audio/video)"]
-    ];
-    const vcnvRowsAoa = [
-      [1, "Hàng ngang gợi ý mẫu số 1", "DAP_AN_1", 8, "", "image"],
-      [2, "Hàng ngang gợi ý mẫu số 2", "DAP_AN_2", 6, "", "image"],
-      [3, "", "", 5, "", "image"],
-      [4, "", "", 5, "", "image"],
-      [5, "", "", 5, "", "image"]
-    ];
-    const vcnvWs = XLSX.utils.aoa_to_sheet([...vcnvMeta, ...vcnvRowsAoa]);
-    XLSX.utils.book_append_sheet(wb, vcnvWs, "Vượt Chướng Ngại Vật");
-
-    // 3. Tăng Tốc template sheet
-    const ttSamples = [
-      {
-        "ID": 1,
-        "Nội Dung Mô Tả": "Nhìn hình ảnh sau và đoán câu chữ tương ứng?",
-        "Đáp Án Đúng": "BÀN THỜ",
-        "Thời Gian (Giây)": 30,
-        "Giải Thích": "Hình ảnh bàn thờ gia tiên Việt Nam.",
-        "Đường Dẫn Media (URL)": "https://example.com/sample.jpg",
-        "Loại Media (image/audio/video)": "image"
-      }
-    ];
-    for (let i = 2; i <= 4; i++) {
-      ttSamples.push({
-        "ID": i,
-        "Nội Dung Mô Tả": "",
-        "Đáp Án Đúng": "",
-        "Thời Gian (Giây)": 30,
-        "Giải Thích": "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    const ttWs = XLSX.utils.json_to_sheet(ttSamples);
-    XLSX.utils.book_append_sheet(wb, ttWs, "Tăng Tốc");
-
-    // 3.5 Tăng Tốc - Cải Tiến template sheet
-    const ttCaiTienAoa: any[][] = [];
-    ttCaiTienAoa.push([1, "Đây là địa danh/khái niệm nào?", "HÀ NỘI", 3]);
-    ttCaiTienAoa.push(["STT Gợi Ý", "Nội Dung Gợi Ý", "Media URL (nếu có)"]);
-    ttCaiTienAoa.push([1, "Thành phố vì hòa bình, thủ đô của Việt Nam.", ""]);
-    ttCaiTienAoa.push([2, "Nơi có Hồ Hoàn Kiếm, Chùa Một Cột, Quảng trường Ba Đình.", ""]);
-    ttCaiTienAoa.push([3, "Tên gọi trước đây là Thăng Long, Đông Đô.", ""]);
-    ttCaiTienAoa.push([4, "", ""]);
-    ttCaiTienAoa.push([]);
-
-    ttCaiTienAoa.push([2, "Đây là nhân vật lịch sử nào?", "QUANG TRUNG", 4]);
-    ttCaiTienAoa.push(["STT Gợi Ý", "Nội Dung Gợi Ý", "Media URL (nếu có)"]);
-    ttCaiTienAoa.push([1, "Vị anh hùng dân tộc áo vải cờ đào.", ""]);
-    ttCaiTienAoa.push([2, "Đánh tan 29 vạn quân Thanh vào mùa xuân Kỷ Dậu 1789.", ""]);
-    ttCaiTienAoa.push([3, "Tên thật là Nguyễn Huệ.", ""]);
-    ttCaiTienAoa.push([4, "Xung đế hiệu tại Phú Xuân (Huế).", ""]);
-    ttCaiTienAoa.push([]);
-
-    ttCaiTienAoa.push([3, "", "", 3]);
-    ttCaiTienAoa.push(["STT Gợi Ý", "Nội Dung Gợi Ý", "Media URL (nếu có)"]);
-    ttCaiTienAoa.push([1, "", ""]);
-    ttCaiTienAoa.push([2, "", ""]);
-    ttCaiTienAoa.push([3, "", ""]);
-    ttCaiTienAoa.push([4, "", ""]);
-    ttCaiTienAoa.push([]);
-
-    ttCaiTienAoa.push([4, "", "", 4]);
-    ttCaiTienAoa.push(["STT Gợi Ý", "Nội Dung Gợi Ý", "Media URL (nếu có)"]);
-    ttCaiTienAoa.push([1, "", ""]);
-    ttCaiTienAoa.push([2, "", ""]);
-    ttCaiTienAoa.push([3, "", ""]);
-    ttCaiTienAoa.push([4, "", ""]);
-
-    const ttCaiTienWs = XLSX.utils.aoa_to_sheet(ttCaiTienAoa);
-    XLSX.utils.book_append_sheet(wb, ttCaiTienWs, "Tăng tốc_Cải tiến");
-
-    // 4. Về Đích template sheet
-    const vdSamples = [];
-    // 12 x 10-point questions
-    for (let i = 1; i <= 12; i++) {
-      vdSamples.push({
-        "ID": `VD_10_${i}`,
-        "Mức Điểm": 10,
-        "Lĩnh Vực": LING_VUC_OPTIONS[i % LING_VUC_OPTIONS.length],
-        "Nội Dung Câu Hỏi": i === 1 ? "Thủ đô của Việt Nam là thành phố nào?" : "",
-        "Đáp Án Đúng": i === 1 ? "HÀ NỘI" : "",
-        "Giải Thích": i === 1 ? "Hà Nội là thủ đô của Nước CHXHCN Việt Nam." : "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    // 12 x 20-point questions
-    for (let i = 1; i <= 12; i++) {
-      vdSamples.push({
-        "ID": `VD_20_${i}`,
-        "Mức Điểm": 20,
-        "Lĩnh Vực": LING_VUC_OPTIONS[i % LING_VUC_OPTIONS.length],
-        "Nội Dung Câu Hỏi": i === 1 ? "Số nguyên tố chẵn duy nhất là số nào?" : "",
-        "Đáp Án Đúng": i === 1 ? "2" : "",
-        "Giải Thích": i === 1 ? "Số 2 là số nguyên tố chẵn duy nhất." : "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    // 12 x 30-point questions
-    for (let i = 1; i <= 12; i++) {
-      vdSamples.push({
-        "ID": `VD_30_${i}`,
-        "Mức Điểm": 30,
-        "Lĩnh Vực": LING_VUC_OPTIONS[i % LING_VUC_OPTIONS.length],
-        "Nội Dung Câu Hỏi": i === 1 ? "Tỉnh nào ở nước ta giáp cả Lào và Campuchia?" : "",
-        "Đáp Án Đúng": i === 1 ? "KON TUM" : "",
-        "Giải Thích": i === 1 ? "Ngã ba Đông Dương nằm ở tỉnh Kon Tum." : "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    // 12 x 40-point questions
-    for (let i = 1; i <= 12; i++) {
-      vdSamples.push({
-        "ID": `VD_40_${i}`,
-        "Mức Điểm": 40,
-        "Lĩnh Vực": LING_VUC_OPTIONS[i % LING_VUC_OPTIONS.length],
-        "Nội Dung Câu Hỏi": i === 1 ? "Thành phần chính cấu tạo nên kim cương và than chì là nguyên tố hóa học nào?" : "",
-        "Đáp Án Đúng": i === 1 ? "CACBON" : "",
-        "Giải Thích": i === 1 ? "Kim cương và than chì là các dạng thù hình của Cacbon (C)." : "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    const vdWs = XLSX.utils.json_to_sheet(vdSamples);
-    XLSX.utils.book_append_sheet(wb, vdWs, "Về Đích");
-
-    // 5. Câu Hỏi Phụ template sheet
-    const chpSamples = [
-      {
-        "ID": 1,
-        "Nội Dung Câu Hỏi Phụ": "Hành tinh nào gần Mặt Trời nhất?",
-        "Đáp Án Đúng": "SAO THỦY",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      }
-    ];
-    for (let i = 2; i <= 25; i++) {
-      chpSamples.push({
-        "ID": i,
-        "Nội Dung Câu Hỏi Phụ": "",
-        "Đáp Án Đúng": "",
-        "Đường Dẫn Media (URL)": "",
-        "Loại Media (image/audio/video)": "image"
-      });
-    }
-    const chpWs = XLSX.utils.json_to_sheet(chpSamples);
-    XLSX.utils.book_append_sheet(wb, chpWs, "Câu Hỏi Phụ");
-
-    // 6. Media Ngoài template sheet
-    const mediaSamples = [
-      {
-        "ID": "MEDIA_1",
-        "Tên Media": "Nhạc Hiệu Intro Olympia",
-        "Đường Dẫn (URL)": "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3",
-        "Loại Media (AUDIO/IMAGE/VIDEO)": "AUDIO"
-      },
-      {
-        "ID": "MEDIA_2",
-        "Tên Media": "Video Giới Thiệu Trận Đấu",
-        "Đường Dẫn (URL)": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-        "Loại Media (AUDIO/IMAGE/VIDEO)": "VIDEO"
-      },
-      {
-        "ID": "MEDIA_3",
-        "Tên Media": "Poster Vòng Chung Kết",
-        "Đường Dẫn (URL)": "https://images.unsplash.com/photo-1511578314322-379afb476865?w=1200",
-        "Loại Media (AUDIO/IMAGE/VIDEO)": "IMAGE"
-      }
-    ];
-    const mediaWs = XLSX.utils.json_to_sheet(mediaSamples);
-    XLSX.utils.book_append_sheet(wb, mediaWs, "Media");
-
-    // 6.5 Jeopardy template sheet (Full 30 clues: 6 categories x 5 clues)
-    const jpSampleAoa: any[][] = [
-      ["Kích Thước Bảng", "5x4"],
-      ["CATEGORY", "POINTS", "QUESTION", "ANSWER", "MEDIA LINK", "MEDIA TYPE"],
-      // Category 1
-      ["LỊCH SỬ VIỆT NAM", 10, "Vị tướng đã chỉ huy Trận Bạch Đằng năm 938 đánh tan quân Nam Hán?", "NGÔ QUYỀN", "", ""],
-      ["", 20, "Tên quốc hiệu đầu tiên trong lịch sử nước ta dưới thời Các Vua Hùng?", "VĂN LANG", "", ""],
-      ["", 30, "Ai là tác giả của bản \"Hịch tướng sĩ\" nổi tiếng thời nhà Trần?", "TRẦN HƯNG ĐẠO", "", ""],
-      ["", 40, "Thủ đô Thăng Long chính thức được Lý Thái Tổ dời về từ đâu vào năm 1010?", "HOA LƯ", "", ""],
-      ["", 50, "Vị vua cuối cùng của triều đại phong kiến Việt Nam là ai?", "BẢO ĐẠI", "", ""],
-      // Category 2
-      ["ĐỊA LÝ & TỰ NHIÊN", 10, "Tỉnh thành nào có diện tích tự nhiên lớn nhất Việt Nam?", "NGHỆ AN", "", ""],
-      ["", 20, "Ngọn núi cao nhất Việt Nam và toàn cõi Đông Dương là núi nào?", "FANSIPAN", "https://images.unsplash.com/photo-1596895111956-bf1cf0599ce5?w=800", "IMAGE"],
-      ["", 30, "Con sông chảy hoàn toàn trên lãnh thổ Việt Nam có chiều dài lớn nhất?", "SÔNG ĐỒNG NAI", "", ""],
-      ["", 40, "Thành phố trực thuộc trung ương nào nằm ở khu vực Đồng bằng Sông Cửu Long?", "CẦN THƠ", "", ""],
-      ["", 50, "Hồ nước ngọt tự nhiên lớn nhất Việt Nam nằm ở tỉnh Bắc Kạn?", "HỒ BA BỂ", "", ""],
-      // Category 3
-      ["KHOA HỌC & TỰ NHIÊN", 10, "Hành tinh nào nằm gần Mặt Trời nhất trong Hệ Mặt Trời?", "SAO THỦY", "", ""],
-      ["", 20, "Khí nào chiếm tỉ lệ phần trăm thể tích lớn nhất trong không khí quyển Trái Đất?", "NITƠ", "", ""],
-      ["", 30, "Bảng tuần hoàn các nguyên tố hóa học do nhà khoa học nào công bố năm 1869?", "MENDELEEV", "", ""],
-      ["", 40, "Vận tốc ánh sáng trong chân không xấp xỉ bằng bao nhiêu km/s?", "300.000 KM/S", "", ""],
-      ["", 50, "Bào quan trong tế bào nhân thực được gọi là \"nhà máy năng lượng\" của tế bào?", "TY THỂ", "", ""],
-      // Category 4
-      ["VĂN HỌC & NGHỆ THUẬT", 10, "Tác giả của kiệt tác \"Truyện Kiều\" là danh nhân văn hóa nào?", "NGUYỄN DU", "", ""],
-      ["", 20, "Nhà văn là tác giả của tác phẩm thiếu nhi \"Dế Mèn Phiêu Lưu Ký\"?", "TÔ HOÀI", "", ""],
-      ["", 30, "Họa sĩ là tác giả của bức tranh sơn dầu nổi tiếng \"Thiếu nữ bên hoa huệ\"?", "TÔ NGỌC VÂN", "", ""],
-      ["", 40, "Nhạc sĩ sáng tác ca khúc \"Tiến Quân Ca\" - Quốc ca Việt Nam?", "VĂN CAO", "", ""],
-      ["", 50, "Tập thơ \"Nhật ký trong tù\" của Chủ tịch Hồ Chí Minh gồm bao nhiêu bài thơ chữ Hán?", "133 BÀI THƠ", "", ""],
-      // Category 5
-      ["THỂ THAO & GIẢI TRÍ", 10, "Sân vận động quốc gia nào lớn nhất Việt Nam đặt tại Hà Nội?", "MỸ ĐÌNH", "", ""],
-      ["", 20, "Quả bóng Vàng Việt Nam năm 2018 thuộc về cầu thủ nào?", "NGUYỄN QUANG HẢI", "", ""],
-      ["", 30, "Thành phố đăng cai Đại hội Thể thao Châu Á (ASIAD) năm 2023?", "HẰNG CHÂU", "", ""],
-      ["", 40, "Giải quần vợt Grand Slam duy nhất thi đấu trên mặt sân đất nịch?", "ROLAND GARROS", "", ""],
-      ["", 50, "Quốc gia nào là quê hương của Thế vận hội Olympic thời cổ đại?", "HY LẠP", "", ""],
-      // Category 6
-      ["HIỂU BIẾT CHUNG", 10, "Đơn vị tiền tệ chính thức của Liên minh Châu Âu (EU) là gì?", "EURO", "", ""],
-      ["", 20, "Đất nước nào có diện tích lãnh thổ lớn nhất thế giới?", "NGA", "", ""],
-      ["", 30, "Ngôn ngữ nào có số lượng người nói bản ngữ đông nhất thế giới?", "TIẾNG TRUNG QUỐC", "", ""],
-      ["", 40, "Tòa nhà cao nhất thế giới hiện nay Burj Khalifa nằm ở thành phố nào?", "DUBAI", "", ""],
-      ["", 50, "Đại dương nào có diện tích và độ sâu lớn nhất trên Trái Đất?", "THÁI BÌNH DƯƠNG", "", ""]
-    ];
-    const jpSampleWs = XLSX.utils.aoa_to_sheet(jpSampleAoa);
-    jpSampleWs['!cols'] = [
-      { wch: 25 },
-      { wch: 8 },
-      { wch: 65 },
-      { wch: 25 },
-      { wch: 35 },
-      { wch: 15 }
-    ];
-    XLSX.utils.book_append_sheet(wb, jpSampleWs, "Jeopardy");
-
-    // 7. Ma Trận Kép template sheet
-    const mtkSamples = [
-      { "STT": 1, "Nội Dung Câu Hỏi": "Sông lớn chảy qua Việt Nam", "Đáp Án 1": "SÔNG HỒNG", "Đáp Án 2": "SÔNG MÊ KÔNG", "Đáp Án Nhiễu 1": "SÔNG AMAZON", "Đáp Án Nhiễu 2": "SÔNG ĐỒNG NAI" },
-      { "STT": 2, "Nội Dung Câu Hỏi": "Thành phố trực thuộc trung ương ở Việt Nam", "Đáp Án 1": "HÀ NỘI", "Đáp Án 2": "CẦN THƠ", "Đáp Án Nhiễu 1": "BẮC KINH", "Đáp Án Nhiễu 2": "THÀNH PHỐ THÁI NGUYÊN" },
-      { "STT": 3, "Nội Dung Câu Hỏi": "Nhà văn Việt Nam đạt giải thưởng Hồ Chí Minh", "Đáp Án 1": "TÔ HOÀI", "Đáp Án 2": "NAM CAO", "Đáp Án Nhiễu 1": "KIM CƯƠNG", "Đáp Án Nhiễu 2": "LÂM ĐỒNG" },
-      { "STT": 4, "Nội Dung Câu Hỏi": "Đại dương trên Trái Đất", "Đáp Án 1": "THÁI BÌNH DƯƠNG", "Đáp Án 2": "ẤN ĐỘ DƯƠNG", "Đáp Án Nhiễu 1": "OHM", "Đáp Án Nhiễu 2": "BANGKOK" },
-      { "STT": 5, "Nội Dung Câu Hỏi": "Nguyên tố hoá học nhóm khí hiếm", "Đáp Án 1": "HELI", "Đáp Án 2": "NEON", "Đáp Án Nhiễu 1": "PARIS", "Đáp Án Nhiễu 2": "SẮT" },
-      { "STT": 6, "Nội Dung Câu Hỏi": "Số nguyên tố nhỏ hơn 10", "Đáp Án 1": "2", "Đáp Án 2": "7", "Đáp Án Nhiễu 1": "CANXI", "Đáp Án Nhiễu 2": "SÔNG NIÊM" },
-      { "STT": 7, "Nội Dung Câu Hỏi": "Tỉnh thành thuộc vùng Tây Nguyên", "Đáp Án 1": "LÂM ĐỒNG", "Đáp Án 2": "GIA LAI", "Đáp Án Nhiễu 1": "METAN", "Đáp Án Nhiễu 2": "TOKYO" },
-      { "STT": 8, "Nội Dung Câu Hỏi": "Thủ đô các nước Đông Nam Á", "Đáp Án 1": "BANGKOK", "Đáp Án 2": "JAKARTA", "Đáp Án Nhiễu 1": "VÀNG", "Đáp Án Nhiễu 2": "LISSABON" },
-      { "STT": 9, "Nội Dung Câu Hỏi": "Nhạc sĩ sáng tác nhạc cách mạng Việt Nam", "Đáp Án 1": "VĂN CAO", "Đáp Án 2": "ĐỖ NHUẬN", "Đáp Án Nhiễu 1": "JOULE", "Đáp Án Nhiễu 2": "AMPE" },
-      { "STT": 10, "Nội Dung Câu Hỏi": "Hành tinh trong Hệ Mặt Trời có vành đai", "Đáp Án 1": "THỔ TINH", "Đáp Án 2": "THIÊN VƯƠNG TINH", "Đáp Án Nhiễu 1": "THĂNG LONG", "Đáp Án Nhiễu 2": "BẠCH ĐẰNG" },
-      { "STT": 11, "Nội Dung Câu Hỏi": "Cầu thủ bóng đá đạt Quả bóng vàng Việt Nam", "Đáp Án 1": "QUANG HẢI", "Đáp Án 2": "CÔNG PHƯỢNG", "Đáp Án Nhiễu 1": "VẠN XUÂN", "Đáp Án Nhiễu 2": "ĐẠI VIỆT" },
-      { "STT": 12, "Nội Dung Câu Hỏi": "Bào quan có trong tế bào thực vật", "Đáp Án 1": "LỤC THỂ", "Đáp Án 2": "TY THỂ", "Đáp Án Nhiễu 1": "NEWTON", "Đáp Án Nhiễu 2": "WATT" }
-    ];
-    const mtkWs = XLSX.utils.json_to_sheet(mtkSamples);
-    mtkWs['!cols'] = [
-      { wch: 8 },
-      { wch: 50 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 }
-    ];
-    XLSX.utils.book_append_sheet(wb, mtkWs, "Ma Trận Kép");
-
-    // 7.1 Chinh Phục & GMĐT template sheet (Gom chung: GMDT ở trên cùng, 90 câu Chinh Phục ở dưới)
-    const cpTemplateRows: any[][] = [
-      ["=== MINIGAME GIẢI MÃ ĐIỆN THOẠI (GMĐT) ==="],
-      ["", "", "Gợi Ý GMĐT", "Đáp Án Cuối GMĐT"],
-      ["", "", "Sân chơi trí tuệ học đường cấp Quốc gia", "Olympia"],
-      [],
-      ["=== CÂU HỎI CHINH PHỤC (90 CÂU: 30 DỄ, 30 TRUNG BÌNH, 30 KHÓ) ==="],
-      ["STT", "Mức Điểm", "Nội Dung Câu Hỏi", "Đáp Án Đúng", "Chú Thích", "Đường Dẫn Media (URL)", "Loại Media (image/audio/video)"]
-    ];
-
-    let tStt = 1;
-    // 30 câu Dễ (10đ)
-    for (let i = 1; i <= 30; i++) {
-      if (i === 1) {
-        cpTemplateRows.push([tStt++, 10, "Sông nào chảy qua thành phố Hà Nội?", "SÔNG HỒNG", "Con sông lớn nhất miền Bắc.", "", "image"]);
-      } else {
-        cpTemplateRows.push([tStt++, 10, "", "", "", "", "image"]);
-      }
-    }
-
-    // 30 câu Trung Bình (20đ)
-    for (let i = 1; i <= 30; i++) {
-      if (i === 1) {
-        cpTemplateRows.push([tStt++, 20, "Thành phố nào là trung tâm kinh tế phía Nam Việt Nam?", "THÀNH PHỐ HỒ CHÍ MINH", "Tên cũ là Sài Gòn.", "", "image"]);
-      } else {
-        cpTemplateRows.push([tStt++, 20, "", "", "", "", "image"]);
-      }
-    }
-
-    // 30 câu Khó (30đ)
-    for (let i = 1; i <= 30; i++) {
-      if (i === 1) {
-        cpTemplateRows.push([tStt++, 30, "Tỉnh nào giáp cả Lào và Campuchia ở Việt Nam?", "KON TUM", "Ngã ba Đông Dương.", "", "image"]);
-      } else {
-        cpTemplateRows.push([tStt++, 30, "", "", "", "", "image"]);
-      }
-    }
-
-    const cpWsTemplate = XLSX.utils.aoa_to_sheet(cpTemplateRows);
-    cpWsTemplate['!cols'] = [
-      { wch: 8 },
-      { wch: 12 },
-      { wch: 50 },
-      { wch: 25 },
-      { wch: 30 },
-      { wch: 30 },
-      { wch: 15 }
-    ];
-    XLSX.utils.book_append_sheet(wb, cpWsTemplate, "Chinh Phục");
-
-    // 7.8 Đấu Trí template sheet (25 câu hỏi chính + 25 gói câu hỏi thưởng)
-    const dauTriSamples = [
-      {
-        "STT": 1,
-        "Câu Hỏi Chính": "Đại dương nào có diện tích và độ sâu trung bình lớn nhất trên Trái Đất?",
-        "Đáp Án Câu Chính": "THÁI BÌNH DƯƠNG",
-        "Giải Thích Câu Chính": "Chiếm hơn 1/3 diện tích bề mặt Trái Đất.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Địa lý & Đại dương",
-        "Câu Thưởng 1": "Điểm sâu nhất của rãnh Mariana nằm ở đại dương nào?",
-        "Đáp Án Thưởng 1": "THÁI BÌNH DƯƠNG",
-        "Giải Thích Thưởng 1": "Vực thẳm Challenger sâu gần 11.000m.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Đại dương nào nhỏ nhất và có nhiệt độ bề mặt lạnh nhất?",
-        "Đáp Án Thưởng 2": "BẮC BĂNG DƯƠNG",
-        "Giải Thích Thưởng 2": "Nằm hoàn toàn ở vùng cực Bắc.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Biển Baltic thông trực tiếp với đại dương nào?",
-        "Đáp Án Thưởng 3": "ĐẠI TÂY DƯƠNG",
-        "Giải Thích Thưởng 3": "Thông qua các eo biển Đan Mạch.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 2,
-        "Câu Hỏi Chính": "Số nguyên tố chẵn duy nhất trong tập hợp các số tự nhiên là số nào?",
-        "Đáp Án Câu Chính": "2",
-        "Giải Thích Câu Chính": "Mọi số chẵn lớn hơn 2 đều chia hết cho 2 nên là hợp số.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Toán học & Số học",
-        "Câu Thưởng 1": "Số nguyên tố nhỏ nhất có 2 chữ số là số nào?",
-        "Đáp Án Thưởng 1": "11",
-        "Giải Thích Thưởng 1": "Các số nhỏ hơn: 10 chia hết cho 2 và 5.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Có bao nhiêu số nguyên tố nhỏ hơn 20?",
-        "Đáp Án Thưởng 2": "8",
-        "Giải Thích Thưởng 2": "Gồm 2, 3, 5, 7, 11, 13, 17, 19.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Tổng của ba số nguyên tố đầu tiên bằng bao nhiêu?",
-        "Đáp Án Thưởng 3": "10",
-        "Giải Thích Thưởng 3": "2 + 3 + 5 = 10.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 3,
-        "Câu Hỏi Chính": "Chiến dịch Điện Biên Phủ toàn thắng vào ngày tháng năm nào?",
-        "Đáp Án Câu Chính": "07/05/1954",
-        "Giải Thích Câu Chính": "Lừng lẫy năm châu, chấn động địa cầu.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Lịch sử Việt Nam thế kỷ XX",
-        "Câu Thưởng 1": "Ai là Tổng tư lệnh trực tiếp chỉ huy chiến dịch Điện Biên Phủ?",
-        "Đáp Án Thưởng 1": "VÕ NGUYÊN GIÁP",
-        "Giải Thích Thưởng 1": "Đại tướng Võ Nguyên Giáp.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Chiến dịch Điện Biên Phủ diễn ra trong bao nhiêu ngày đêm?",
-        "Đáp Án Thưởng 2": "56",
-        "Giải Thích Thưởng 2": "56 ngày đêm khoét núi, ngủ hầm, mưa dầm, cơm vắt.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Tên tướng chỉ huy tập đoàn cứ điểm Điện Biên Phủ bị bắt sống?",
-        "Đáp Án Thưởng 3": "ĐỜ CÁT",
-        "Giải Thích Thưởng 3": "Tướng Christian de Castries.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 4,
-        "Câu Hỏi Chính": "Kim loại nào có ký hiệu hóa học là 'Au' trong bảng tuần hoàn Mendeleev?",
-        "Đáp Án Câu Chính": "VÀNG",
-        "Giải Thích Câu Chính": "Xuất phát từ tiếng Latinh Aurum.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Hóa học & Kim loại",
-        "Câu Thưởng 1": "Kim loại nào có tính dẫn điện và dẫn nhiệt tốt nhất ở điều kiện thường?",
-        "Đáp Án Thưởng 1": "BẠC",
-        "Giải Thích Thưởng 1": "Thứ tự dẫn điện: Ag > Cu > Au > Al > Fe.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Kim loại duy nhất ở thể lỏng ở nhiệt độ phòng là gì?",
-        "Đáp Án Thưởng 2": "THỦY NGÂN",
-        "Giải Thích Thưởng 2": "Ký hiệu Hg, nhiệt độ nóng chảy -38.83°C.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Kim loại nào có nhiệt độ nóng chảy cao nhất (~3422°C)?",
-        "Đáp Án Thưởng 3": "VONFRAM",
-        "Giải Thích Thưởng 3": "Dùng làm dây tóc bóng đèn sợi đốt.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 5,
-        "Câu Hỏi Chính": "Tác phẩm 'Truyện Kiều' bất hủ do đại thi hào nào sáng tác?",
-        "Đáp Án Câu Chính": "NGUYỄN DU",
-        "Giải Thích Câu Chính": "Tên chữ Tố Như, hiệu Thanh Hiên.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Văn học Trung đại Việt Nam",
-        "Câu Thưởng 1": "Truyện Kiều được viết theo thể thơ truyền thống nào của dân tộc?",
-        "Đáp Án Thưởng 1": "LỤC BÁT",
-        "Giải Thích Thưởng 1": "Gồm 3.254 câu thơ lục bát.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Tên họ đầy đủ của nhân vật Thúy Kiều trong tác phẩm là gì?",
-        "Đáp Án Thưởng 2": "VƯƠNG THÚY KIỀU",
-        "Giải Thích Thưởng 2": "Gia đình họ Vương.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Mối tình đầu tha thiết của Thúy Kiều là chàng thư sinh nào?",
-        "Đáp Án Thưởng 3": "KIM TRỌNG",
-        "Giải Thích Thưởng 3": "Vào tiết Thanh minh.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 6,
-        "Câu Hỏi Chính": "Hành tinh nào gần Mặt Trời nhất trong Hệ Mặt Trời?",
-        "Đáp Án Câu Chính": "THỦY TINH",
-        "Giải Thích Câu Chính": "Mercury - hành tinh nhỏ nhất và gần Mặt Trời nhất.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Thiên văn & Vũ trụ",
-        "Câu Thưởng 1": "Hành tinh nào có nhiệt độ bề mặt trung bình nóng nhất Hệ Mặt Trời?",
-        "Đáp Án Thưởng 1": "KIM TINH",
-        "Giải Thích Thưởng 1": "Sao Kim do hiệu ứng nhà kính dày đặc.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Hành tinh nào lớn nhất trong Hệ Mặt Trời?",
-        "Đáp Án Thưởng 2": "MỘC TINH",
-        "Giải Thích Thưởng 2": "Sao Mộc (Jupiter) là hành tinh khí khổng lồ.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Vệ tinh tự nhiên duy nhất của Trái Đất là gì?",
-        "Đáp Án Thưởng 3": "MẶT TRĂNG",
-        "Giải Thích Thưởng 3": "Khoảng cách trung bình 384.400 km.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 7,
-        "Câu Hỏi Chính": "Khí nào chiếm thể tích lớn nhất trong bầu khí quyển Trái Đất (~78%)?",
-        "Đáp Án Câu Chính": "NITƠ",
-        "Giải Thích Câu Chính": "Khí Nitrogen (N2).",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Khí quyển & Môi trường",
-        "Câu Thưởng 1": "Khí Oxi chiếm khoảng bao nhiêu phần trăm thể tích khí quyển?",
-        "Đáp Án Thưởng 1": "21%",
-        "Giải Thích Thưởng 1": "Khoảng 20.95% thể tích.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Tầng khí quyển nào chứa tầng Ozon hấp thụ tia cực tím?",
-        "Đáp Án Thưởng 2": "BÌNH LƯU",
-        "Giải Thích Thưởng 2": "Tầng bình lưu (Stratosphere).",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Công thức phân tử của khí Ozon là gì?",
-        "Đáp Án Thưởng 3": "O3",
-        "Giải Thích Thưởng 3": "Gồm 3 nguyên tử oxi liên kết.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 8,
-        "Câu Hỏi Chính": "Nhạc sĩ nào sáng tác ca khúc 'Tiến quân ca' - Quốc ca của nước CHXHCN Việt Nam?",
-        "Đáp Án Câu Chính": "VĂN CAO",
-        "Giải Thích Câu Chính": "Sáng tác vào năm 1944.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Âm nhạc & Nhạc sĩ Việt Nam",
-        "Câu Thưởng 1": "Ca khúc 'Hò kéo pháo' của nhạc sĩ Hoàng Vân gắn liền với chiến dịch nào?",
-        "Đáp Án Thưởng 1": "ĐIỆN BIÊN PHỦ",
-        "Giải Thích Thưởng 1": "Ra đời trong chiến dịch năm 1954.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Nhạc sĩ nào được mệnh danh là người viết tình ca hay nhất thế kỷ với các bài 'Hạ trắng', 'Diễm xưa'?",
-        "Đáp Án Thưởng 2": "TRỊNH CÔNG SƠN",
-        "Giải Thích Thưởng 2": "Nhạc sĩ Trịnh Công Sơn.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Bài hát chính thức của Đoàn TNCS Hồ Chí Minh là 'Thanh niên làm theo lời Bác' của ai?",
-        "Đáp Án Thưởng 3": "HOÀNG HÀ",
-        "Giải Thích Thưởng 3": "Nhạc sĩ Hoàng Hà sáng tác năm 1953.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 9,
-        "Câu Hỏi Chính": "Cầu thủ bóng đá nào giữ kỷ lục đoạt nhiều Quả bóng Vàng thế giới (Ballon d'Or) nhất lịch sử?",
-        "Đáp Án Câu Chính": "LIONEL MESSI",
-        "Giải Thích Câu Chính": "Đã giành 8 Quả bóng Vàng (tính đến 2023).",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Bóng đá Thế giới",
-        "Câu Thưởng 1": "Đội tuyển quốc gia nào vô địch FIFA World Cup nhiều lần nhất (5 lần)?",
-        "Đáp Án Thưởng 1": "BRAZIL",
-        "Giải Thích Thưởng 1": "Vô địch các năm 1958, 1962, 1970, 1994, 2002.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "World Cup bóng đá nam được tổ chức định kỳ mấy năm một lần?",
-        "Đáp Án Thưởng 2": "4",
-        "Giải Thích Thưởng 2": "4 năm một lần.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Cầu thủ nào ghi nhiều bàn thắng nhất lịch sử vòng chung kết World Cup (16 bàn)?",
-        "Đáp Án Thưởng 3": "MIROSLAV KLOSE",
-        "Giải Thích Thưởng 3": "Tiền đạo người Đức.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 10,
-        "Câu Hỏi Chính": "Đỉnh núi nào được mệnh danh là 'Nóc nhà Đông Dương' với độ cao 3.143m?",
-        "Đáp Án Câu Chính": "FANSIPAN",
-        "Giải Thích Câu Chính": "Thuộc dãy Hoàng Liên Sơn, tỉnh Lào Cai.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Địa lý Việt Nam",
-        "Câu Thưởng 1": "Dãy núi nào đóng vai trò ranh giới tự nhiên giữa miền khí hậu Bắc và Nam Việt Nam?",
-        "Đáp Án Thưởng 1": "BẠCH MÃ",
-        "Giải Thích Thưởng 1": "Dãy Bạch Mã với đèo Hải Vân.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Vịnh biển nào của Việt Nam 2 lần được UNESCO công nhận là Di sản thiên nhiên thế giới?",
-        "Đáp Án Thưởng 2": "VỊNH HẠ LONG",
-        "Giải Thích Thưởng 2": "Thuộc tỉnh Quảng Ninh.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Hồ nước ngọt tự nhiên lớn nhất Việt Nam nằm ở tỉnh Bắc Kạn có tên là gì?",
-        "Đáp Án Thưởng 3": "HỒ BA BỂ",
-        "Giải Thích Thưởng 3": "Nằm trong Vườn quốc gia Ba Bể.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 11,
-        "Câu Hỏi Chính": "Cơ quan nào trong cơ thể người chịu trách nhiệm bơm máu nuôi toàn bộ cơ thể?",
-        "Đáp Án Câu Chính": "TIM",
-        "Giải Thích Câu Chính": "Trái tim hoạt động như máy bơm tuần hoàn.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Giải phẫu & Sinh học Người",
-        "Câu Thưởng 1": "Tế bào máu nào đảm nhận chức năng vận chuyển oxy đi khắp cơ thể?",
-        "Đáp Án Thưởng 1": "HỒNG CẦU",
-        "Giải Thích Thưởng 1": "Chứa huyết sắc tố Hemoglobin.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Bộ phận nào có diện tích bề mặt lớn nhất trên cơ thể con người?",
-        "Đáp Án Thưởng 2": "DA",
-        "Giải Thích Thưởng 2": "Diện tích khoảng 1.5 - 2 m² ở người trưởng thành.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Xương nào dài nhất và chắc khỏe nhất trong cơ thể người?",
-        "Đáp Án Thưởng 3": "XƯƠNG ĐÙI",
-        "Giải Thích Thưởng 3": "Nằm ở phần chi dưới.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 12,
-        "Câu Hỏi Chính": "Đơn vị đo cường độ dòng điện trong hệ đo lường quốc tế SI là gì?",
-        "Đáp Án Câu Chính": "AMPE",
-        "Giải Thích Câu Chính": "Ký hiệu A, đặt theo tên nhà vật lý André-Marie Ampère.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Vật lý & Điện học",
-        "Câu Thưởng 1": "Định luật I = U / R mang tên nhà bác học nào?",
-        "Đáp Án Thưởng 1": "OHM",
-        "Giải Thích Thưởng 1": "Định luật Ôm cho đoạn mạch.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Đơn vị đo điện thế và hiệu điện thế là gì?",
-        "Đáp Án Thưởng 2": "VÔN",
-        "Giải Thích Thưởng 2": "Ký hiệu V (Volt).",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Dụng cụ dùng để đo cường độ dòng điện gọi là gì?",
-        "Đáp Án Thưởng 3": "AMPE KẾ",
-        "Giải Thích Thưởng 3": "Mắc nối tiếp trong mạch điện.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 13,
-        "Câu Hỏi Chính": "Ai là vị vua đầu tiên lập nên triều đại nhà Lý vào năm 1009?",
-        "Đáp Án Câu Chính": "LÝ THÁI TỔ",
-        "Giải Thích Câu Chính": "Lý Công Uẩn dời đô về Thăng Long năm 1010.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Triều đại Phong kiến Việt Nam",
-        "Câu Thưởng 1": "Tên văn bản nổi tiếng của Lý Công Uẩn khi dời đô từ Hoa Lư về Đại La?",
-        "Đáp Án Thưởng 1": "CHIẾU DỜI ĐÔ",
-        "Giải Thích Thưởng 1": "Thiên đô chiếu.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Triều đại phong kiến cuối cùng trong lịch sử Việt Nam là triều đại nào?",
-        "Đáp Án Thưởng 2": "NHÀ NGUYỄN",
-        "Giải Thích Thưởng 2": "Từ 1802 đến 1945 (Vua Bảo Đại thoái vị).",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Ai là tác giả của áng thiên cổ hùng văn 'Bình Ngô Đại Cáo'?",
-        "Đáp Án Thưởng 3": "NGUYỄN TRÃI",
-        "Giải Thích Thưởng 3": "Viết năm 1428 sau chiến thắng khởi nghĩa Lam Sơn.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 14,
-        "Câu Hỏi Chính": "Thủ đô của nước Cộng hòa Xã hội Chủ nghĩa Việt Nam là thành phố nào?",
-        "Đáp Án Câu Chính": "HÀ NỘI",
-        "Giải Thích Câu Chính": "Trung tâm chính trị, văn hóa của cả nước.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Đô thị & Thủ đô Thế giới",
-        "Câu Thưởng 1": "Thủ đô của Vương quốc Thái Lan là thành phố nào?",
-        "Đáp Án Thưởng 1": "BANGKOK",
-        "Giải Thích Thưởng 1": "Còn gọi là Krung Thep Maha Nakhon.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Thành phố nào là thủ đô của nước Pháp?",
-        "Đáp Án Thưởng 2": "PARIS",
-        "Giải Thích Thưởng 2": "Kinh đô ánh sáng.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Thủ đô của Australia là thành phố nào?",
-        "Đáp Án Thưởng 3": "CANBERRA",
-        "Giải Thích Thưởng 3": "Không phải Sydney hay Melbourne.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 15,
-        "Câu Hỏi Chính": "Nhà khoa học nào phát hiện ra Định luật Vạn vật hấp dẫn nhờ quả táo rơi?",
-        "Đáp Án Câu Chính": "ISAAC NEWTON",
-        "Giải Thích Câu Chính": "Sir Isaac Newton (1643 - 1727).",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Nhà bác học & Phát minh",
-        "Câu Thưởng 1": "Ai là nhà bác học phát triển Thuyết tương đối hẹp và Thuyết tương đối rộng?",
-        "Đáp Án Thưởng 1": "ALBERT EINSTEIN",
-        "Giải Thích Thưởng 1": "Công thức E = mc² nổi tiếng.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Ai phát minh ra bóng đèn dây tóc thương mại và máy ghi âm?",
-        "Đáp Án Thưởng 2": "THOMAS EDISON",
-        "Giải Thích Thưởng 2": "Nhà phát minh vĩ đại người Mỹ.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Nhà nữ khoa học đầu tiên nhận hai giải Nobel ở hai lĩnh vực Vật lý và Hóa học?",
-        "Đáp Án Thưởng 3": "MARIE CURIE",
-        "Giải Thích Thưởng 3": "Marie Curie cùng nghiên cứu về phóng xạ.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 16,
-        "Câu Hỏi Chính": "Đơn vị tiền tệ chính thức của nước Nhật Bản là gì?",
-        "Đáp Án Câu Chính": "YÊN",
-        "Giải Thích Câu Chính": "Ký hiệu JPY (¥).",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Kinh tế & Tiền tệ Quốc tế",
-        "Câu Thưởng 1": "Đồng tiền chung của Liên minh Châu Âu (EU) có tên là gì?",
-        "Đáp Án Thưởng 1": "EURO",
-        "Giải Thích Thưởng 1": "Ký hiệu €.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Đơn vị tiền tệ của Vương quốc Anh là gì?",
-        "Đáp Án Thưởng 2": "BẢNG ANH",
-        "Giải Thích Thưởng 2": "Ký hiệu GBP (£).",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Đơn vị tiền tệ chính thức của Hàn Quốc là gì?",
-        "Đáp Án Thưởng 3": "WON",
-        "Giải Thích Thưởng 3": "Ký hiệu KRW (₩).",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 17,
-        "Câu Hỏi Chính": "Chất diệp lục trong tế bào thực vật có màu gì?",
-        "Đáp Án Câu Chính": "XANH LÁ CÂY",
-        "Giải Thích Câu Chính": "Chlorophyll hấp thụ ánh sáng đỏ và xanh lam, phản chiếu xanh lục.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Thực vật học & Sinh thái",
-        "Câu Thưởng 1": "Quá trình thực vật tổng hợp chất hữu cơ từ CO2 và nước nhờ ánh sáng gọi là gì?",
-        "Đáp Án Thưởng 1": "QUANG HỢP",
-        "Giải Thích Thưởng 1": "Giải phóng khí oxi vào môi trường.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Bào quan nào trong tế bào thực vật trực tiếp thực hiện quang hợp?",
-        "Đáp Án Thưởng 2": "LỤC LẠP",
-        "Giải Thích Thưởng 2": "Chứa hạt grana và chất nền stroma.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Khí nào được thực vật hấp thụ nhiều nhất trong quá trình quang hợp?",
-        "Đáp Án Thưởng 3": "CACBONIC",
-        "Giải Thích Thưởng 3": "Khí CO2 (Cacbon dioxit).",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 18,
-        "Câu Hỏi Chính": "Thế vận hội Olympic mùa hè hiện đại đầu tiên được tổ chức tại quốc gia nào vào năm 1896?",
-        "Đáp Án Câu Chính": "HY LẠP",
-        "Giải Thích Câu Chính": "Tổ chức tại thành phố Athens.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Thể thao & Olympic",
-        "Câu Thưởng 1": "Biểu tượng của Thế vận hội Olympic gồm bao nhiêu vòng tròn đan vào nhau?",
-        "Đáp Án Thưởng 1": "5",
-        "Giải Thích Thưởng 1": "Tượng trưng cho 5 châu lục.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Vận động viên điền kinh Usain Bolt mang quốc tịch của quốc gia nào?",
-        "Đáp Án Thưởng 2": "JAMAICA",
-        "Giải Thích Thưởng 2": "Huyền thoại chạy cự ly ngắn.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Cự ly tiêu chuẩn của một chặng đua Marathon là bao nhiêu km?",
-        "Đáp Án Thưởng 3": "42.195 KM",
-        "Giải Thích Thưởng 3": "42 km 195 m.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 19,
-        "Câu Hỏi Chính": "Cây cầu dây văng đầu tiên bắc qua sông Tiền ở miền Tây Nam Bộ có tên là gì?",
-        "Đáp Án Câu Chính": "CẦU MỸ THUẬN",
-        "Giải Thích Câu Chính": "Khánh thành vào năm 2000, nối Tiền Giang và Vĩnh Long.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Giao thông & Công trình Việt Nam",
-        "Câu Thưởng 1": "Cây cầu xoay duy nhất ở Việt Nam bắc qua sông Hàn nằm ở thành phố nào?",
-        "Đáp Án Thưởng 1": "ĐÀ NẴNG",
-        "Giải Thích Thưởng 1": "Cầu sông Hàn.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Cây cầu biểu tượng nối liền hai bờ sông Hương ở Huế có tên là gì?",
-        "Đáp Án Thưởng 2": "CẦU TRÀNG TIỀN",
-        "Giải Thích Thưởng 2": "Do kiến trúc sư Gustave Eiffel thiết kế thời Pháp thuộc.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Cây cầu vượt biển dài nhất Việt Nam khánh thành năm 2017 nằm ở Hải Phòng là cầu nào?",
-        "Đáp Án Thưởng 3": "CẦU TÂN VŨ - LẠCH HUYỆN",
-        "Giải Thích Thưởng 3": "Cầu Tân Vũ - Lạch Huyện dài hơn 5,4 km.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 20,
-        "Câu Hỏi Chính": "Bức tranh nàng Mona Lisa nổi tiếng thế giới do danh họa nào vẽ?",
-        "Đáp Án Câu Chính": "LEONARDO DA VINCI",
-        "Giải Thích Câu Chính": "Danh họa thời kỳ Phục hưng người Ý.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Mỹ thuật & Hội họa Thế giới",
-        "Câu Thưởng 1": "Bảo tàng Louvre - nơi trưng bày bức họa Mona Lisa nằm ở thành phố nào?",
-        "Đáp Án Thưởng 1": "PARIS",
-        "Giải Thích Thưởng 1": "Bảo tàng nghệ thuật lớn nhất thế giới tại Pháp.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Họa sĩ Vincent van Gogh là tác giả của bức tranh sơn dầu nổi tiếng nào?",
-        "Đáp Án Thưởng 2": "ĐÊM ĐẦY SAO",
-        "Giải Thích Thưởng 2": "The Starry Night.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Bức tranh sơn dầu 'Thiếu nữ bên hoa huệ' là tác phẩm của họa sĩ Việt Nam nào?",
-        "Đáp Án Thưởng 3": "TÔ NGỌC VÂN",
-        "Giải Thích Thưởng 3": "Vẽ năm 1943.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 21,
-        "Câu Hỏi Chính": "Hệ điều hành mã nguồn mở nhân Linux phổ biến nhất trên điện thoại thông minh hiện nay là gì?",
-        "Đáp Án Câu Chính": "ANDROID",
-        "Giải Thích Câu Chính": "Do tập đoàn Google phát triển.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Công nghệ Thông tin & Phần mềm",
-        "Câu Thưởng 1": "Ngôn ngữ đánh dấu siêu văn bản dùng để xây dựng trang web có tên viết tắt là gì?",
-        "Đáp Án Thưởng 1": "HTML",
-        "Giải Thích Thưởng 1": "HyperText Markup Language.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Công ty nào sáng lập ra hệ điều hành Windows và bộ ứng dụng Office?",
-        "Đáp Án Thưởng 2": "MICROSOFT",
-        "Giải Thích Thưởng 2": "Thành lập bởi Bill Gates và Paul Allen.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Giao thức bảo mật truyền tải siêu văn bản có biểu tượng ổ khóa màu xanh trên trình duyệt viết tắt là gì?",
-        "Đáp Án Thưởng 3": "HTTPS",
-        "Giải Thích Thưởng 3": "Hypertext Transfer Protocol Secure.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 22,
-        "Câu Hỏi Chính": "Vùng đồng bằng nào là vựa lúa lớn nhất của cả nước Việt Nam?",
-        "Đáp Án Câu Chính": "ĐỒNG BẰNG SÔNG CỬU LONG",
-        "Giải Thích Câu Chính": "Đóng góp trên 50% sản lượng lúa và 90% lượng gạo xuất khẩu cả nước.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Nông nghiệp & Địa lý Kinh tế",
-        "Câu Thưởng 1": "Việt Nam là một trong những quốc gia xuất khẩu mặt hàng nông sản hạt nào đứng đầu thế giới?",
-        "Đáp Án Thưởng 1": "CÀ PHÊ",
-        "Giải Thích Thưởng 1": "Đứng đầu thế giới về xuất khẩu cà phê Robusta.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Vùng chuyên canh cây cao su và chè lớn nhất miền Bắc Việt Nam là vùng nào?",
-        "Đáp Án Thưởng 2": "TRUNG DU VÀ MIỀN NÚI BẮC BỘ",
-        "Giải Thích Thưởng 2": "Đặc biệt là chè Thái Nguyên, Mộc Châu.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Tỉnh nào ở Tây Nguyên được mệnh danh là thủ phủ cà phê của Việt Nam?",
-        "Đáp Án Thưởng 3": "ĐẮK LẮK",
-        "Giải Thích Thưởng 3": "Với thương hiệu Cà phê Buôn Ma Thuột.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 23,
-        "Câu Hỏi Chính": "Ai là tác giả của tập thơ 'Nhật ký trong tù' gồm 133 bài thơ chữ Hán?",
-        "Đáp Án Câu Chính": "HỒ CHÍ MINH",
-        "Giải Thích Câu Chính": "Viết trong thời gian bị chính quyền Tưởng Giới Thạch giam giữ 1942 - 1943.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Văn thơ Cách mạng Việt Nam",
-        "Câu Thưởng 1": "Bài thơ 'Viếng lăng Bác' là sáng tác nổi tiếng của nhà thơ nào?",
-        "Đáp Án Thưởng 1": "VIỄN PHƯƠNG",
-        "Giải Thích Thưởng 1": "Viết năm 1976 khi lăng Chủ tịch Hồ Chí Minh khánh thành.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Tập thơ 'Từ ấy' và 'Gió lộng' là của nhà thơ cách mạng tiêu biểu nào?",
-        "Đáp Án Thưởng 2": "TỐ HỮU",
-        "Giải Thích Thưởng 2": "Nhà thơ lớn của thơ ca cách mạng Việt Nam.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Bài thơ 'Đồng chí' ngợi ca tình đồng đội của anh bộ đội Cụ Hồ do ai sáng tác?",
-        "Đáp Án Thưởng 3": "CHÍNH HỮU",
-        "Giải Thích Thưởng 3": "Sáng tác đầu năm 1948 tại chiến khu Việt Bắc.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 24,
-        "Câu Hỏi Chính": "Động vật có vú nào bay được duy nhất trong thế giới động vật?",
-        "Đáp Án Câu Chính": "DƠI",
-        "Giải Thích Câu Chính": "Bộ Dơi (Chiroptera) với màng cánh nối các ngón tay.",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Thế giới Động vật Hoang dã",
-        "Câu Thưởng 1": "Loài thú ăn thịt trên cạn chạy nhanh nhất thế giới là loài nào?",
-        "Đáp Án Thưởng 1": "BÁO SĂN",
-        "Giải Thích Thưởng 1": "Báo Cheetah có thể đạt tốc độ 100 - 120 km/h.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Loài chim lớn nhất thế giới còn sống nhưng không biết bay là chim gì?",
-        "Đáp Án Thưởng 2": "ĐÀ ĐIỂU",
-        "Giải Thích Thưởng 2": "Đà điểu châu Phi.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Động vật lớn nhất từng tồn tại trên Trái Đất còn sống ở đại dương là gì?",
-        "Đáp Án Thưởng 3": "CÁ VOI XANH",
-        "Giải Thích Thưởng 3": "Có thể dài trên 30m và nặng gần 200 tấn.",
-        "Media Thưởng 3 (URL)": ""
-      },
-      {
-        "STT": 25,
-        "Câu Hỏi Chính": "Chương trình truyền hình 'Đường lên đỉnh Olympia' do Ban Sản xuất các chương trình Giải trí của đài truyền hình nào sản xuất?",
-        "Đáp Án Câu Chính": "VTV",
-        "Giải Thích Câu Chính": "Đài Truyền hình Việt Nam (phát sóng lần đầu năm 1999).",
-        "Media Câu Chính (URL)": "",
-        "Loại Media Câu Chính": "image",
-        "Chủ Đề Gói Thưởng": "Đường lên đỉnh Olympia",
-        "Câu Thưởng 1": "Quán quân Đường lên đỉnh Olympia đầu tiên (năm thứ 1) là ai?",
-        "Đáp Án Thưởng 1": "TRẦN NGỌC MINH",
-        "Giải Thích Thưởng 1": "Học sinh trường THPT Chuyên Nguyễn Huệ, Hà Nội.",
-        "Media Thưởng 1 (URL)": "",
-        "Câu Thưởng 2": "Phần thưởng danh giá trao cho quán quân trong trận Chung kết năm là chiếc vòng gì?",
-        "Đáp Án Thưởng 2": "VÒNG NGUYỆT QUẾ",
-        "Giải Thích Thưởng 2": "Biểu tượng vinh quang chiến thắng.",
-        "Media Thưởng 2 (URL)": "",
-        "Câu Thưởng 3": "Tên linh vật truyền thống của chương trình Đường lên đỉnh Olympia?",
-        "Đáp Án Thưởng 3": "CẬU BÉ OLYMPIA",
-        "Giải Thích Thưởng 3": "Hình ảnh đại diện quen thuộc của chương trình.",
-        "Media Thưởng 3 (URL)": ""
-      }
-    ];
-
-    const dauTriMainSamples = dauTriSamples.map((s, idx) => ({
-      "STT": s["STT"] || (idx + 1),
-      "Nội Dung Câu Hỏi Chính": s["Câu Hỏi Chính"] || "",
-      "Đáp Án Câu Chính": s["Đáp Án Câu Chính"] || "",
-      "Giải Thích Câu Chính": s["Giải Thích Câu Chính"] || "",
-      "Media Câu Chính (URL)": s["Media Câu Chính (URL)"] || "",
-      "Loại Media Câu Chính": s["Loại Media Câu Chính"] || "image"
-    }));
-    const dtWsTemplate = XLSX.utils.json_to_sheet(dauTriMainSamples);
-    dtWsTemplate['!cols'] = [
-      { wch: 6 },
-      { wch: 50 },
-      { wch: 25 },
-      { wch: 30 },
-      { wch: 30 },
-      { wch: 15 }
-    ];
-    XLSX.utils.book_append_sheet(wb, dtWsTemplate, "Đấu Trí");
-
-    // 7.9 Đấu trí_Câu thưởng template sheet (Layout dọc từng dòng liên tục, STT và Chủ đề chỉ hiển thị 1 lần mỗi gói)
-    const dauTriBonusSamples: any[] = [];
-    dauTriSamples.forEach((s: any, idx: number) => {
-      const packId = s["STT"] || (idx + 1);
-      const theme = s["Chủ Đề Gói Thưởng"] || `Chủ đề thưởng ${idx + 1}`;
-      [1, 2, 3].forEach((bNum, bIdx) => {
-        dauTriBonusSamples.push({
-          "Gói STT": bIdx === 0 ? packId : "",
-          "Chủ Đề Gói Thưởng": bIdx === 0 ? theme : "",
-          "Câu Thưởng Số": bNum,
-          "Nội Dung Câu Hỏi Thưởng": s[`Câu Thưởng ${bNum}`] || "",
-          "Đáp Án Thưởng": s[`Đáp Án Thưởng ${bNum}`] || "",
-          "Giải Thích Thưởng": s[`Giải Thích Thưởng ${bNum}`] || "",
-          "Media Thưởng (URL)": s[`Media Thưởng ${bNum} (URL)`] || "",
-          "Loại Media Thưởng": "image"
-        });
-      });
-    });
-    const dtBonusWsTemplate = XLSX.utils.json_to_sheet(dauTriBonusSamples);
-    dtBonusWsTemplate['!cols'] = [
-      { wch: 10 },
-      { wch: 30 },
-      { wch: 14 },
-      { wch: 50 },
-      { wch: 25 },
-      { wch: 30 },
-      { wch: 30 },
-      { wch: 15 }
-    ];
-    XLSX.utils.book_append_sheet(wb, dtBonusWsTemplate, "Đấu trí_Câu thưởng");
-
-    // 8. Cài đặt template sheet
-    const settingsSamples = [
-      { "Phần / Vòng Thi": "Khởi Động", "Mã Vòng": "KHOI_DONG", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Khởi Động khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Vượt Chướng Ngại Vật", "Mã Vòng": "VCNV", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật VCNV khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Tăng Tốc", "Mã Vòng": "TANG_TOC", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Tăng Tốc khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Về Đích", "Mã Vòng": "VE_DICH", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Về Đích khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Câu Hỏi Phụ", "Mã Vòng": "CH_PHU", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Câu Hỏi Phụ khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Media Ngoài", "Mã Vòng": "MEDIA", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật danh sách Media ngoài khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Jeopardy!", "Mã Vòng": "JEOPARDY", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Jeopardy! khi nạp file, 0 để giữ nguyên (Nhận diện 5x4 hoặc 6x5 theo B1)" },
-      { "Phần / Vòng Thi": "Ma Trận Kép", "Mã Vòng": "MA_TRAN_KEP", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Ma Trận Kép khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Chinh Phục & GMĐT", "Mã Vòng": "CHINH_PHUC", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Chinh Phục & GMĐT khi nạp file, 0 để giữ nguyên" },
-      { "Phần / Vòng Thi": "Đấu Trí", "Mã Vòng": "DAU_TRI", "Upload (1: Có, 0: Không)": 1, "Ghi Chú": "Nhập 1 để cập nhật Đấu Trí & Đấu trí_Câu thưởng khi nạp file, 0 để giữ nguyên (25 câu hỏi chính + 25 gói câu hỏi thưởng)" }
-    ];
-    const settingsWs = XLSX.utils.json_to_sheet(settingsSamples);
-    XLSX.utils.book_append_sheet(wb, settingsWs, "Cài đặt");
-
-    XLSX.writeFile(wb, "olympia_mau_de_thi_chuan.xlsx");
   };
 
   // Helper to parse Excel workbook and apply to state
@@ -2589,6 +1736,7 @@ export default function QuestionManager({
         }
 
         let outKD: KhoiDongQuestion[] = khoiDongQs;
+        let outVcnvList: VuotChuongNgaiVat[] = buildSyncedVcnvList();
         let outVcnvWord: string = vcnvWord;
         let outVcnvImage: string = vcnvImage;
         let outVcnvSoHN: 4 | 8 = vcnvSoHN;
@@ -2638,165 +1786,72 @@ export default function QuestionManager({
           }
         }
 
-        // 2. Parse VCNV
+        // 2. Parse VCNV (unlimited CNVs inside 1 sheet with unique Mã CNV, or across multiple VCNV sheets, plus legacy format)
         if (uploadFlags.VCNV) {
-          const vcnvSheetName = wb.SheetNames.find(n => {
+          const vcnvSheetNames = wb.SheetNames.filter((n: string) => {
             const norm = normalizeStr(n);
             return norm.includes("vuot chuong ngai vat") || norm.includes("vcnv");
           });
-          if (vcnvSheetName) {
-            const sheet = wb.Sheets[vcnvSheetName];
-            const aoa: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-            
-            let keyword = "";
-            let imgUrl = "";
-            let parsedSoHN: 4 | 8 = 4;
-            const parsedRows: ObstacleRow[] = [];
+          if (vcnvSheetNames.length > 0) {
+            const parsedCnvs: VuotChuongNgaiVat[] = [];
+            vcnvSheetNames.forEach((sheetName: string) => {
+              const sheet = wb.Sheets[sheetName];
+              const aoa: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+              const sheetCnvs = parseVcnvSheetRows(aoa, parsedCnvs.length + 1);
+              parsedCnvs.push(...sheetCnvs);
+            });
 
-            if (aoa[0] && aoa[0][1]) keyword = String(aoa[0][1]).trim().toUpperCase();
-            if (aoa[1] && aoa[1][1]) imgUrl = String(aoa[1][1]).trim();
-            if (aoa[2] && (aoa[2][1] === 8 || Number(aoa[2][1]) === 8)) {
-              parsedSoHN = 8;
+            if (parsedCnvs.length > 0) {
+              outVcnvList = parsedCnvs;
+              outVcnvWord = parsedCnvs[0].tu_khoa_chinh;
+              outVcnvImage = parsedCnvs[0].anh_goc_url;
+              outVcnvSoHN = parsedCnvs[0].so_hang_ngang === 8 ? 8 : 4;
+              outVcnvRows = parsedCnvs[0].hang_ngang;
+              setVcnvList(parsedCnvs);
+              setActiveVcnvEditIdx(0);
+              setVcnvId(parsedCnvs[0].id || 'CNV_1');
+              setVcnvWord(outVcnvWord);
+              setVcnvImage(outVcnvImage);
+              setVcnvSoHN(outVcnvSoHN);
+              setVcnvRows(outVcnvRows);
             }
-
-            const targetRowsCount = parsedSoHN === 8 ? 8 : 5;
-
-            for (let idx = 4; idx < 4 + targetRowsCount; idx++) {
-              const r = aoa[idx] || [];
-              
-              const mediaUrl = r[4] ? String(r[4]).trim() : "";
-              const mediaTypeRaw = r[5] ? String(r[5]).toLowerCase().trim() : "image";
-              let mediaObj = undefined;
-              if (mediaUrl) {
-                let mediaType: 'image' | 'audio' | 'video' = 'image';
-                if (mediaTypeRaw.includes("audio") || mediaTypeRaw.includes("âm") || mediaTypeRaw === "mp3" || mediaTypeRaw === "sound") {
-                  mediaType = 'audio';
-                } else if (mediaTypeRaw.includes("video") || mediaTypeRaw.includes("clip") || mediaTypeRaw.includes("mp4") || mediaTypeRaw === "phim") {
-                  mediaType = 'video';
-                }
-                mediaObj = { url: mediaUrl, type: mediaType };
-              }
-
-              parsedRows.push({
-                id: Number(r[0]) || (parsedRows.length + 1),
-                cau_hoi: r[1] || "",
-                dap_an: String(r[2] || "").trim().toUpperCase(),
-                so_ky_tu: Number(r[3]) || (String(r[2] || "").replace(/\s+/g, '').length || 5),
-                media: mediaObj
-              });
-            }
-
-            while (parsedRows.length < targetRowsCount) {
-              parsedRows.push({
-                id: parsedRows.length + 1,
-                cau_hoi: '',
-                dap_an: '',
-                so_ky_tu: 5
-              });
-            }
-
-            outVcnvWord = keyword;
-            outVcnvImage = imgUrl || "https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800";
-            outVcnvSoHN = parsedSoHN;
-            outVcnvRows = parsedRows.slice(0, targetRowsCount);
-            setVcnvWord(outVcnvWord);
-            setVcnvImage(outVcnvImage);
-            setVcnvSoHN(outVcnvSoHN);
-            setVcnvRows(outVcnvRows);
           }
         }
 
-        // 3. Parse Tăng Tốc
+        // 3. Parse Tăng Tốc (Unlimited questions with unique IDs for both Traditional & Improved)
         if (uploadFlags.TANG_TOC) {
           const ttSheetName = wb.SheetNames.find(n => {
             const norm = normalizeStr(n);
             return norm.includes("tang toc") && !norm.includes("cai tien");
           });
           if (ttSheetName) {
-            const rows: any[] = XLSX.utils.sheet_to_json(wb.Sheets[ttSheetName]);
-            const parsedTT: TangTocQuestion[] = rows.map((r, i) => {
-              const mediaObj = getMediaFromRow(r);
-              const tgRaw = Number(r["Thời Gian (Giây)"]);
-              return {
-                id: Number(r["ID"]) || (i + 1),
-                noi_dung: r["Nội Dung Mô Tả"] || r["Nội dung"] || "",
-                dap_an_dung: String(r["Đáp Án Đúng"] || r["Đáp án"] || "").trim().toUpperCase(),
-                thoi_gian: (tgRaw === 10 || tgRaw === 20 || tgRaw === 30 || tgRaw === 40) ? tgRaw : (i < 2 ? 20 : 30),
-                chu_thich: r["Giải Thích"] || r["Chú Thích"] || r["Giải thích"] || r["Chú thích"] || r["Giải thích đáp án"] || "",
-                media: mediaObj
-              };
-            });
-            while (parsedTT.length < 4) {
-              parsedTT.push({
-                id: parsedTT.length + 1,
-                noi_dung: '',
-                dap_an_dung: '',
-                thoi_gian: parsedTT.length < 2 ? 20 : 30
-              });
-            }
-            outTT = parsedTT.slice(0, 4);
+            const rawRows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[ttSheetName], { header: 1 });
+            const parsedTT = parseTangTocTraditionalSheetRows(rawRows);
+            outTT = parsedTT.length > 0 ? parsedTT : [{
+              id: 'TT_1',
+              noi_dung: '',
+              dap_an_dung: '',
+              thoi_gian: 20
+            }];
             setTangTocQs(outTT);
           }
 
-          // Parse Tăng Tốc - Cải Tiến
+          // Parse Tăng Tốc - Cải Tiến (Unlimited questions, flat ID-based OR legacy block format)
           const ttCaiTienSheetName = wb.SheetNames.find((n: string) => normalizeStr(n).includes("cai tien"));
           if (ttCaiTienSheetName) {
             const rawRows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[ttCaiTienSheetName], { header: 1 });
-            const parsedCaiTien: TangTocCaiTienQuestion[] = [];
-            let rIdx = 0;
-            while (rIdx < rawRows.length && parsedCaiTien.length < 4) {
-              const row = rawRows[rIdx];
-              if (row && row.length >= 1 && row[0] !== undefined && row[0] !== null && String(row[0]).trim() !== "" && String(row[0]) !== "STT Gợi Ý") {
-                // Check if this row is a question header row
-                const qId = Number(row[0]) || (parsedCaiTien.length + 1);
-                const noiDung = String(row[1] || "").trim();
-                const dapAn = String(row[2] || "").trim().toUpperCase();
-                const loai = Number(row[3]) === 3 ? 3 : 4;
-
-                let hintStartIdx = rIdx + 1;
-                if (rawRows[hintStartIdx] && String(rawRows[hintStartIdx][0] || "").includes("STT")) {
-                  hintStartIdx = rIdx + 2;
-                }
-
-                const hints: TangTocCaiTienHint[] = [];
-                const hintCount = loai;
-                for (let h = 1; h <= hintCount; h++) {
-                  const hRow = rawRows[hintStartIdx + h - 1] || [];
-                  const hText = String(hRow[1] || "").trim();
-                  const hMediaUrl = hRow[2] ? String(hRow[2]).trim() : "";
-                  hints.push({
-                    stt: h,
-                    noi_dung: hText,
-                    media: hMediaUrl ? { url: hMediaUrl, type: 'image' } : undefined
-                  });
-                }
-
-                parsedCaiTien.push({
-                  id: qId,
-                  loai_cau_hoi: loai,
-                  noi_dung: noiDung,
-                  dap_an_dung: dapAn,
-                  goi_y: hints
-                });
-
-                rIdx += 6;
-              } else {
-                rIdx++;
-              }
-            }
-
-            while (parsedCaiTien.length < 4) {
-              const len = parsedCaiTien.length;
-              parsedCaiTien.push({
-                id: len + 1,
-                loai_cau_hoi: len % 2 === 0 ? 3 : 4,
-                noi_dung: '',
-                dap_an_dung: '',
-                goi_y: Array.from({ length: len % 2 === 0 ? 3 : 4 }, (_, h) => ({ stt: h + 1, noi_dung: '' }))
-              });
-            }
-
-            outCaiTien = parsedCaiTien.slice(0, 4);
+            const parsedCaiTien = parseTangTocCaiTienSheetRows(rawRows);
+            outCaiTien = parsedCaiTien.length > 0 ? parsedCaiTien : [{
+              id: 'TTCT_1',
+              loai_cau_hoi: 3,
+              noi_dung: '',
+              dap_an_dung: '',
+              goi_y: [
+                { stt: 1, noi_dung: '' },
+                { stt: 2, noi_dung: '' },
+                { stt: 3, noi_dung: '' }
+              ]
+            }];
             setTangTocCaiTienQs(outCaiTien);
           }
         }
@@ -2894,110 +1949,7 @@ export default function QuestionManager({
           const jpSheetName = wb.SheetNames.find(n => normalizeStr(n).includes("jeopardy"));
           if (jpSheetName) {
             const rawRows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[jpSheetName], { header: 1 });
-            let boardSize: '5x4' | '6x5' = '5x4';
-            if (rawRows[0] && rawRows[0][1] && String(rawRows[0][1]).includes("6x5")) {
-              boardSize = '6x5';
-            }
-
-            const catMap: Map<string, { title: string; clues: any[] }> = new Map();
-            let currentCategoryTitle = "";
-            const catClueCounts: Map<string, number> = new Map();
-
-            const headerRow = rawRows[1] || [];
-            const header0 = String(headerRow[0] || "").toLowerCase();
-            const isOld7ColFormat = header0.includes("mã chủ đề") || (headerRow.length >= 7 && String(headerRow[1] || "").toLowerCase().includes("tên chủ đề"));
-
-            for (let r = 2; r < rawRows.length; r++) {
-              const row = rawRows[r];
-              if (!row || row.length === 0) continue;
-
-              let catTitle = "";
-              let qNumOrPoints = "";
-              let question = "";
-              let dapAn = "";
-              let mediaUrl = "";
-              let mediaTypeRaw = "";
-
-              if (isOld7ColFormat) {
-                catTitle = String(row[1] || "").trim().toUpperCase();
-                qNumOrPoints = String(row[2] || "").trim();
-                question = String(row[3] || "").trim();
-                dapAn = String(row[4] || "").trim().toUpperCase();
-                mediaUrl = String(row[5] || "").trim();
-                mediaTypeRaw = String(row[6] || "").toLowerCase().trim();
-              } else {
-                // New layout (CATEGORY, Q#, QUESTION, ANSWER, MEDIA LINK, MEDIA TYPE)
-                const cellA = String(row[0] || "").trim().toUpperCase();
-                if (cellA && !cellA.includes("KÍCH THƯỚC") && !cellA.includes("CATEGORY") && !cellA.includes("CHỦ ĐỀ")) {
-                  currentCategoryTitle = cellA;
-                }
-                catTitle = currentCategoryTitle;
-                qNumOrPoints = String(row[1] || "").trim();
-                question = String(row[2] || "").trim();
-                dapAn = String(row[3] || "").trim().toUpperCase();
-                mediaUrl = String(row[4] || "").trim();
-                mediaTypeRaw = String(row[5] || "").toLowerCase().trim();
-              }
-
-              if (!catTitle || !question || question.toLowerCase().includes("question") || question.toLowerCase().includes("câu hỏi")) continue;
-
-              let points = 0;
-              const cleanStr = qNumOrPoints.trim();
-              const directNum = Number(cleanStr.replace(/[^\d.-]/g, ''));
-              if (!isNaN(directNum) && directNum > 0 && !cleanStr.toUpperCase().startsWith('Q')) {
-                points = directNum;
-              } else if (cleanStr.toUpperCase().startsWith('Q')) {
-                const extraNum = cleanStr.match(/Q\d+.*?(\d+)/i);
-                if (extraNum) {
-                  points = Number(extraNum[1]);
-                } else {
-                  const matchQ = cleanStr.toUpperCase().match(/Q(\d+)/);
-                  if (matchQ) {
-                    points = Number(matchQ[1]) * 10;
-                  }
-                }
-              }
-
-              if (!points || isNaN(points)) {
-                const currentCount = catClueCounts.get(catTitle) || 0;
-                points = (currentCount + 1) * 10;
-              }
-
-              let mediaType: 'image' | 'video' | 'audio' = 'image';
-              if (mediaTypeRaw.includes("video") || mediaTypeRaw.includes("mp4") || mediaTypeRaw.includes("clip")) {
-                mediaType = 'video';
-              } else if (mediaTypeRaw.includes("audio") || mediaTypeRaw.includes("mp3") || mediaTypeRaw.includes("âm")) {
-                mediaType = 'audio';
-              }
-              const media = mediaUrl ? { url: mediaUrl, type: mediaType } : undefined;
-
-              if (!catMap.has(catTitle)) {
-                catMap.set(catTitle, { title: catTitle, clues: [] });
-              }
-              catMap.get(catTitle)!.clues.push({
-                points,
-                question,
-                dap_an_dung: dapAn,
-                media
-              });
-              catClueCounts.set(catTitle, (catClueCounts.get(catTitle) || 0) + 1);
-            }
-
-            let parsedCategories = Array.from(catMap.values());
-            if (boardSize === '5x4') {
-              // 5x4: Đọc 4 gợi ý đầu tiên của 5 chủ đề đầu tiên
-              parsedCategories = parsedCategories.slice(0, 5).map(cat => ({
-                ...cat,
-                clues: cat.clues.slice(0, 4)
-              }));
-            } else {
-              // 6x5: Đọc trọn vẹn 30 gợi ý (6 chủ đề x 5 gợi ý)
-              parsedCategories = parsedCategories.slice(0, 6).map(cat => ({
-                ...cat,
-                clues: cat.clues.slice(0, 5)
-              }));
-            }
-
+            const { boardSize, categories: parsedCategories } = parseJeopardySheetRows(rawRows);
             if (parsedCategories.length > 0) {
               outJeopardyBoardSize = boardSize;
               outJeopardyCategories = parsedCategories;
@@ -3561,12 +2513,13 @@ export default function QuestionManager({
 
     return {
       khoi_dong: { cau_hoi: outKD },
-      vuot_chuong_ngai_vat: {
+      vuot_chuong_ngai_vat: outVcnvList[0] || {
         tu_khoa_chinh: (outVcnvWord || '').toUpperCase(),
         anh_goc_url: outVcnvImage || '',
         so_hang_ngang: outVcnvSoHN,
         hang_ngang: outVcnvRows
       },
+      vcnv_list: outVcnvList,
       tang_toc: { cau_hoi: outTT, cai_tien_cau_hoi: outCaiTien },
       ve_dich: { cau_hoi: outVD },
       cau_hoi_phu: { cau_hoi: outCHP },
@@ -3653,6 +2606,7 @@ export default function QuestionManager({
           so_hang_ngang: vcnvSoHN,
           hang_ngang: vcnvRows
         },
+        vcnv_list: parsedData?.vcnv_list || buildSyncedVcnvList(),
         tang_toc: parsedData?.tang_toc || { cau_hoi: tangTocQs, cai_tien_cau_hoi: tangTocCaiTienQs },
         ve_dich: parsedData?.ve_dich || { cau_hoi: veDichQs },
         cau_hoi_phu: parsedData?.cau_hoi_phu || { cau_hoi: cauHoiPhuQs },
@@ -4175,9 +3129,67 @@ export default function QuestionManager({
 
             {activeTab === 'VCNV' && (
               <div className="space-y-6">
+                {/* Multi-CNV Selector Bar */}
+                <div className="p-4 bg-slate-950 border border-indigo-500/30 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+                    <label className="text-xs font-black text-indigo-300 uppercase tracking-wider shrink-0">
+                      Danh sách CNV ({Math.max(1, vcnvList.length)}):
+                    </label>
+                    <select
+                      value={activeVcnvEditIdx}
+                      onChange={(e) => selectVcnvForEdit(Number(e.target.value))}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-indigo-500 min-w-[220px]"
+                    >
+                      {(vcnvList.length > 0 ? vcnvList : [{ id: vcnvId, tu_khoa_chinh: vcnvWord, anh_goc_url: vcnvImage, so_hang_ngang: vcnvSoHN, hang_ngang: vcnvRows }]).map((item, idx) => (
+                        <option key={idx} value={idx}>
+                          [{(idx === activeVcnvEditIdx ? vcnvId : item.id) || `CNV_${idx + 1}`}] {(idx === activeVcnvEditIdx ? vcnvWord : item.tu_khoa_chinh) || '(Chưa đặt từ khóa)'} ({(idx === activeVcnvEditIdx ? vcnvSoHN : item.so_hang_ngang) === 8 ? '8 HN' : '4 HN'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleAddVcnv(4)}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Thêm CNV (4 HN)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddVcnv(8)}
+                      className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Thêm CNV (8 HN)
+                    </button>
+                    {vcnvList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteVcnv(activeVcnvEditIdx)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Xóa CNV
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="md:col-span-3">
+                      <label className="text-xs font-bold text-indigo-300 block mb-1">Mã CNV (ID)</label>
+                      <input
+                        type="text"
+                        value={vcnvId}
+                        onChange={(e) => setVcnvId(e.target.value.toUpperCase())}
+                        placeholder="CNV_1"
+                        className="w-full bg-slate-900 border border-indigo-500/40 rounded px-3 py-2 text-sm font-mono font-bold text-indigo-300 focus:outline-none focus:border-indigo-400 uppercase"
+                      />
+                      <span className="text-[10px] text-slate-500 mt-1 block">Gắn cố định với từ khóa khi nhập/xuất Excel.</span>
+                    </div>
+
+                    <div className="md:col-span-5">
                       <label className="text-xs font-bold text-slate-300 block mb-1">Từ Khóa Chính Chướng Ngại Vật</label>
                       <input
                         type="text"
@@ -4189,7 +3201,7 @@ export default function QuestionManager({
                       <span className="text-[10px] text-slate-500 mt-1 block">Từ khóa chính người chơi cần giải đố cuối cùng.</span>
                     </div>
 
-                    <div>
+                    <div className="md:col-span-4">
                       <label className="text-xs font-bold text-slate-300 block mb-1">Ảnh Nền Gốc URL (Để phân mảnh)</label>
                       <input
                         type="text"
@@ -4302,35 +3314,91 @@ export default function QuestionManager({
 
             {activeTab === 'TANG_TOC' && (
               <div className="space-y-4">
-                <div className="flex gap-2 border-b border-slate-800 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setTangTocSubTab('TRADITIONAL')}
+                      className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                        tangTocSubTab === 'TRADITIONAL'
+                          ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Tăng Tốc - Truyền Thống ({tangTocQs.length} Câu)
+                    </button>
+                    <button
+                      onClick={() => setTangTocSubTab('IMPROVED')}
+                      className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                        tangTocSubTab === 'IMPROVED'
+                          ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Tăng Tốc - Cải Tiến ({tangTocCaiTienQs.length} Câu)
+                    </button>
+                  </div>
+
                   <button
-                    onClick={() => setTangTocSubTab('TRADITIONAL')}
-                    className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all ${
-                      tangTocSubTab === 'TRADITIONAL'
-                        ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
+                    type="button"
+                    onClick={() => {
+                      if (tangTocSubTab === 'TRADITIONAL') {
+                        setTangTocQs(prev => [
+                          ...prev,
+                          {
+                            id: `TT_${prev.length + 1}`,
+                            noi_dung: '',
+                            dap_an_dung: '',
+                            thoi_gian: 30
+                          }
+                        ]);
+                      } else {
+                        setTangTocCaiTienQs(prev => [
+                          ...prev,
+                          {
+                            id: `TTCT_${prev.length + 1}`,
+                            loai_cau_hoi: 3,
+                            noi_dung: '',
+                            dap_an_dung: '',
+                            goi_y: [
+                              { stt: 1, noi_dung: '' },
+                              { stt: 2, noi_dung: '' },
+                              { stt: 3, noi_dung: '' }
+                            ]
+                          }
+                        ]);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                   >
-                    Tăng Tốc - Truyền Thống (4 Câu)
-                  </button>
-                  <button
-                    onClick={() => setTangTocSubTab('IMPROVED')}
-                    className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all ${
-                      tangTocSubTab === 'IMPROVED'
-                        ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    Tăng Tốc - Cải Tiến (Gợi Ý & Bấm Chuông)
+                    <Plus className="w-3.5 h-3.5" /> Thêm câu hỏi Tăng Tốc
                   </button>
                 </div>
 
                 {tangTocSubTab === 'TRADITIONAL' ? (
                   tangTocQs.map((q, idx) => (
-                    <div key={q.id} className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-indigo-400 uppercase">CÂU HỎI TĂNG TỐC SỐ {q.id}</span>
-                        <span className="text-[10px] text-slate-500 font-mono">Q_ID: {q.id}</span>
+                    <div key={idx} className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-black text-indigo-400 uppercase">CÂU HỎI TĂNG TỐC SỐ {idx + 1}</span>
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] text-slate-400 font-bold">Mã ID:</label>
+                          <input
+                            type="text"
+                            value={String(q.id ?? '')}
+                            onChange={(e) => updateTangTocQ(idx, 'id', e.target.value)}
+                            placeholder={`TT_${idx + 1}`}
+                            className="w-24 bg-slate-900 border border-indigo-500/30 rounded px-2 py-0.5 text-[11px] font-mono font-bold text-indigo-300 focus:outline-none focus:border-indigo-400"
+                          />
+                          {tangTocQs.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setTangTocQs(prev => prev.filter((_, i) => i !== idx))}
+                              className="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 cursor-pointer"
+                              title="Xóa câu hỏi này"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="space-y-2">
@@ -4417,10 +3485,25 @@ export default function QuestionManager({
                   ))
                 ) : (
                   tangTocCaiTienQs.map((q, qIdx) => (
-                    <div key={q.id} className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span className="text-xs font-black text-amber-400 uppercase">CÂU HỎI TĂNG TỐC CẢI TIẾN SỐ {q.id}</span>
-                        <div className="flex items-center gap-3">
+                    <div key={qIdx} className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                        <span className="text-xs font-black text-amber-400 uppercase">CÂU HỎI TĂNG TỐC CẢI TIẾN SỐ {qIdx + 1}</span>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <label className="text-[10px] text-slate-400 font-bold">Mã ID:</label>
+                          <input
+                            type="text"
+                            value={String(q.id ?? '')}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTangTocCaiTienQs(prev => {
+                                const copy = [...prev];
+                                copy[qIdx] = { ...copy[qIdx], id: val };
+                                return copy;
+                              });
+                            }}
+                            placeholder={`TTCT_${qIdx + 1}`}
+                            className="w-24 bg-slate-900 border border-amber-500/30 rounded px-2 py-0.5 text-[11px] font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
+                          />
                           <label className="text-[10px] text-slate-400 font-semibold">Loại câu hỏi:</label>
                           <select
                             value={q.loai_cau_hoi}
@@ -4443,6 +3526,16 @@ export default function QuestionManager({
                             <option value={3}>3 Gợi ý (30 Giây)</option>
                             <option value={4}>4 Gợi ý (40 Giây)</option>
                           </select>
+                          {tangTocCaiTienQs.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setTangTocCaiTienQs(prev => prev.filter((_, i) => i !== qIdx))}
+                              className="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 cursor-pointer"
+                              title="Xóa câu hỏi này"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -4722,7 +3815,9 @@ export default function QuestionManager({
                 <div className="space-y-3">
                   {jeopardyCategories.map((cat, cIdx) => {
                     const isExpanded = expandedJeopardyCats.includes(cIdx);
+                    const expectedCluesPerCat = jeopardyBoardSize === '6x5' ? 5 : 4;
                     const filledCluesCount = cat.clues.filter((c: any) => c.question?.trim() && c.dap_an_dung?.trim()).length;
+                    const isComplete = filledCluesCount >= expectedCluesPerCat && cat.clues.length >= expectedCluesPerCat;
                     const pointsList = cat.clues.map((c: any) => `${c.points || 0}đ`).join(', ');
 
                     return (
@@ -4766,16 +3861,16 @@ export default function QuestionManager({
                           <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
                             <div className="flex items-center gap-2">
                               <span className="text-[11px] text-slate-400 font-medium">
-                                <span className="font-bold text-slate-300">{cat.clues.length} câu</span> ({pointsList})
+                                <span className="font-bold text-slate-300">{cat.clues.length}/{expectedCluesPerCat} ô</span> ({pointsList})
                               </span>
 
-                              {filledCluesCount === cat.clues.length ? (
+                              {isComplete ? (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold">
                                   ✓ Đủ câu
                                 </span>
                               ) : (
-                                <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-medium">
-                                  {filledCluesCount}/{cat.clues.length} câu
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
+                                  ⚠ {filledCluesCount}/{expectedCluesPerCat} câu
                                 </span>
                               )}
                             </div>
@@ -4803,9 +3898,29 @@ export default function QuestionManager({
                         {/* Clues and Points Section - Displayed only when topic is clicked */}
                         {isExpanded && (
                           <div className="p-4 bg-slate-900/60 border-t border-slate-800/80 space-y-4 animate-in fade-in duration-200">
-                            <div className="flex items-center justify-between text-xs text-amber-300 font-bold border-b border-slate-800/80 pb-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-300 font-bold border-b border-slate-800/80 pb-2">
                               <span>DANH SÁCH CÂU HỎI VÀ MỨC ĐIỂM: CHỦ ĐỀ {cIdx + 1} - {cat.title || '(Chưa đặt tên)'}</span>
-                              <span className="text-[11px] text-slate-400 font-normal">Tổng cộng {cat.clues.length} câu hỏi</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] text-slate-400 font-normal">Hiện có {cat.clues.length}/{expectedCluesPerCat} ô câu hỏi</span>
+                                {cat.clues.length < expectedCluesPerCat && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const newCat = [...jeopardyCategories];
+                                      const nextPts = (newCat[cIdx].clues.length + 1) * 10;
+                                      newCat[cIdx].clues.push({
+                                        points: nextPts,
+                                        question: '',
+                                        dap_an_dung: ''
+                                      });
+                                      setJeopardyCategories(newCat);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" /> Thêm ô thiếu
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

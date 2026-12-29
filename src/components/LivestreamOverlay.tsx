@@ -13,6 +13,7 @@ import ShootoutScoreDots, { ImprovedScoreDots } from './ShootoutScoreDots.js';
 import { JeopardyView } from './views/JeopardyView.js';
 import ChinhPhucView from './views/ChinhPhucView.js';
 import { safeFetchJson } from '../utils/api.js';
+import { resolveDisplayedRound } from '../utils/roundDisplay.js';
 
 function getQuestionFontSize(text: string) {
   const len = text ? text.length : 0;
@@ -80,16 +81,16 @@ export default function LivestreamOverlay() {
     </div>
   ) : null;
 
-  // If match state is missing, round is WAITING, or overlay is set to hidden, return transparent element for OBS
-  if (!matchState || matchState.overlayVisible === false || matchState.currentRound === 'WAITING') {
+  const round = resolveDisplayedRound(matchState);
+
+  // If match state is missing, no round is displayed, or overlay is set to hidden, return transparent element for OBS
+  if (!matchState || matchState.overlayVisible === false || round === 'WAITING') {
     return (
       <div className="w-screen h-screen bg-transparent relative">
         {audioUnlockBanner}
       </div>
     );
   }
-
-  const round = matchState.currentRound;
 
   const extMedia = matchState?.activeExternalMedia;
   const isExtActive = extMedia && extMedia.isPlaying !== false;
@@ -612,26 +613,6 @@ function VCNVOverlay({ matchState, matchQuestions }: { matchState: MatchState; m
                 <span className="px-3 py-1 bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black rounded-lg uppercase tracking-wider font-player">
                   Vượt Chướng Ngại Vật • Hàng Ngang {selectedRow}
                 </span>
-
-                {/* CNV BUZZER INLINE BADGES ("1. Văn A", "2. Văn B") DIRECTLY ON QUESTION BOX */}
-                {cnvBuzzedPlayers.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    {cnvBuzzedPlayers.map((bp, idx) => (
-                      <span
-                        key={bp.position}
-                        className="px-3 py-1 bg-amber-400 text-slate-950 font-black text-xs rounded-lg uppercase tracking-wider font-player border-2 border-yellow-200 shadow-lg animate-pulse flex items-center gap-1.5 font-mono"
-                      >
-                        <Bell className="w-3.5 h-3.5 fill-current" />
-                        <span>{idx + 1}. {matchState.players[bp.position]?.name || `Thí sinh ${bp.position}`}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 font-mono text-xs text-amber-400 font-bold">
-                <Clock className="w-4 h-4" />
-                <span>{isTimerRunning ? `${timerSeconds}s` : ''}</span>
               </div>
             </div>
 
@@ -670,18 +651,6 @@ function VCNVOverlay({ matchState, matchQuestions }: { matchState: MatchState; m
               </div>
             )}
           </motion.div>
-        )}
-
-        {/* ROW QUESTION BUZZER SIGNAL */}
-        {buzzedPlayer && cnvBuzzedPlayers.length === 0 && (
-          <div className="flex justify-center mb-1">
-            <div className="bg-amber-400 text-slate-950 px-6 py-2 rounded-xl font-black font-player shadow-[0_0_20px_rgba(251,191,36,0.8)] border border-yellow-200 flex items-center gap-2 animate-bounce">
-              <Bell className="w-5 h-5 text-slate-950 fill-current" />
-              <span className="text-base uppercase tracking-wider">
-                1. Thí sinh {matchState.players[buzzedPlayer]?.name || `Bàn ${buzzedPlayer}`}
-              </span>
-            </div>
-          </div>
         )}
 
         <CandidateScoresBar matchState={matchState} buzzedPosition={buzzedPlayer} cnvBuzzedPlayers={cnvBuzzedPlayers} />
@@ -815,12 +784,8 @@ function TangTocOverlay({ matchState, matchQuestions }: { matchState: MatchState
             <div className="border-b border-indigo-500/20 pb-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="px-3.5 py-1.5 bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-xs font-black rounded-xl uppercase tracking-widest font-player shadow-inner">
-                  {mode === 'IMPROVED' ? 'Tăng Tốc Cải Tiến' : 'Tăng Tốc'} • Câu {currentQIndex + 1}/4
+                  {mode === 'IMPROVED' ? 'Tăng Tốc Cải Tiến' : 'Tăng Tốc'} • Câu {currentQIndex + 1}/{Math.max((mode === 'IMPROVED' ? matchQuestions?.tang_toc?.cai_tien_cau_hoi?.length : matchQuestions?.tang_toc?.cau_hoi?.length) || 0, currentQIndex + 1)}
                 </span>
-                <div className="flex items-center gap-2 font-mono text-sm text-indigo-300 font-bold bg-indigo-950/60 px-3 py-1 rounded-lg border border-indigo-500/30">
-                  <Clock className="w-4 h-4 text-indigo-400 animate-pulse" />
-                  <span>{isTimerRunning ? `${timerSeconds}s` : `${maxTimer}s`}</span>
-                </div>
               </div>
 
               <p className={`text-white font-question text-center drop-shadow-md ${getQuestionFontSize(currentActiveQuestion.noi_dung || '')}`}>
@@ -842,15 +807,10 @@ function TangTocOverlay({ matchState, matchQuestions }: { matchState: MatchState
             {/* IMPROVED MODE: HINTS GRID */}
             {mode === 'IMPROVED' && caiTienQuestionItem && (
               <div className="space-y-3">
-                {/* Buzzed Player Alert if someone buzzed in */}
                 {tangToc?.buzzedPlayer && (
-                  <div className="p-3 bg-purple-900/90 border-2 border-purple-400 text-white font-black text-sm rounded-xl flex items-center justify-between shadow-lg animate-bounce">
-                    <span className="flex items-center gap-2">
-                      <Zap className="w-5 h-5 text-yellow-300" />
-                      THÍ SINH {tangToc.buzzedPlayer} ({matchState.players[tangToc.buzzedPlayer as 1|2|3|4]?.name}) GIÀNH QUYỀN TRẢ LỜI!
-                    </span>
-                    <span className="text-xs font-mono bg-purple-950 px-2.5 py-1 rounded border border-purple-500/50">
-                      Gợi ý #{ (tangToc.buzzedHintIndex ?? 0) + 1 } (+{getTangTocImprovedPoints(tangToc.buzzedHintIndex ?? 0, caiTienQuestionItem.loai_cau_hoi)}đ)
+                  <div className="flex justify-end">
+                    <span className="text-xs font-mono font-black text-purple-200 bg-purple-900/80 px-3 py-1 rounded-lg border border-purple-400/60 shadow-lg">
+                      Gợi ý #{(tangToc.buzzedHintIndex ?? 0) + 1} (+{getTangTocImprovedPoints(tangToc.buzzedHintIndex ?? 0, caiTienQuestionItem.loai_cau_hoi)}đ)
                     </span>
                   </div>
                 )}
@@ -946,7 +906,7 @@ function TangTocOverlay({ matchState, matchQuestions }: { matchState: MatchState
 
       {/* BOTTOM SECTION: CANDIDATE SCORES BAR AT VERY BOTTOM OF SCREEN */}
       <div>
-        <CandidateScoresBar matchState={matchState} />
+        <CandidateScoresBar matchState={matchState} buzzedPosition={mode === 'IMPROVED' ? tangToc?.buzzedPlayer : undefined} />
       </div>
     </div>
   );
@@ -1326,16 +1286,6 @@ function DauTriOverlay({ matchState, matchQuestions }: { matchState: MatchState;
           )}
         </div>
 
-        {/* Protruding Right Badge: Buzzed Contestant */}
-        {dauTri.buzzedPlayer && (
-          <div className="absolute -top-3.5 right-6 z-20 pointer-events-none">
-            <div className="bg-amber-500 text-slate-950 font-black text-xs px-3.5 py-1 rounded-full shadow-lg border border-yellow-300 animate-pulse flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5" />
-              <span>BÀN {dauTri.buzzedPlayer}: {matchState.players[dauTri.buzzedPlayer]?.name} BẤM CHUÔNG!</span>
-            </div>
-          </div>
-        )}
-
         {/* ACTIVE QUESTION CONTENT */}
         {isMainStage ? (
           !dauTri.isMainQuestionRevealed ? (
@@ -1406,11 +1356,6 @@ function DauTriOverlay({ matchState, matchQuestions }: { matchState: MatchState;
               <h2 className="text-2xl md:text-3xl font-black text-white">
                 "{dauTri.activeBonusPack?.chu_de}"
               </h2>
-              {dauTri.activeBonusPlayerPosition && (
-                <p className="text-xs text-indigo-300 mt-1 font-bold">
-                  Thí sinh: {matchState.players[dauTri.activeBonusPlayerPosition]?.name}
-                </p>
-              )}
             </div>
           )
         )}
@@ -1595,11 +1540,6 @@ function JeopardyOverlay({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {buzzedPos && (
-                    <span className="px-2.5 py-0.5 bg-sky-500/20 text-sky-200 border border-sky-400/50 text-xs font-bold rounded-full uppercase tracking-wider animate-pulse flex items-center gap-1">
-                      <Bell className="w-3 h-3 text-sky-400 fill-sky-400" /> TS {buzzedPos} CHUÔNG!
-                    </span>
-                  )}
                   <span className="px-2.5 py-0.5 bg-sky-500/15 text-sky-300 border border-sky-400/40 text-xs font-bold rounded-full uppercase tracking-wider">
                     {activeClue.points} ĐIỂM
                   </span>

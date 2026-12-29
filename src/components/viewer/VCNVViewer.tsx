@@ -314,9 +314,6 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
               <span className="text-xs font-extrabold text-amber-400 uppercase tracking-widest block">
                 HÀNG NGANG SỐ {vcnv.selectedRow} ({questionItem?.so_ky_tu || '0'} KÝ TỰ):
               </span>
-              <span className="text-xs font-bold text-amber-400 font-mono bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
-                ⏱️ {displaySecs}s
-              </span>
             </div>
             
             {questionItem?.media?.url ? (

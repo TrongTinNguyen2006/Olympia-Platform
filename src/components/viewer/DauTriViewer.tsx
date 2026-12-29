@@ -183,11 +183,6 @@ export const DauTriViewer: React.FC<DauTriViewerProps> = ({ state, questions }) 
 
                           {/* Question text container */}
                           <div className="w-full md:w-1/2 flex flex-col justify-center space-y-4">
-                            <div>
-                              <span className="px-4 py-1 rounded-full bg-indigo-600/30 border border-indigo-500/50 text-indigo-300 text-xs font-black uppercase tracking-widest inline-block">
-                                CÂU HỎI CHÍNH #{dauTri.currentMainQuestionIndex + 1} - 10 ĐIỂM
-                              </span>
-                            </div>
                             <motion.p
                               initial={{ opacity: 0, y: 15 }}
                               animate={{ opacity: 1, y: 0 }}
@@ -202,21 +197,13 @@ export const DauTriViewer: React.FC<DauTriViewerProps> = ({ state, questions }) 
 
                     /* Không có media: hiển thị căn giữa lớn */
                     return (
-                      <>
-                        <div className="flex items-center justify-center">
-                          <span className="px-4 py-1 rounded-full bg-indigo-600/30 border border-indigo-500/50 text-indigo-300 text-xs font-black uppercase tracking-widest">
-                            CÂU HỎI CHÍNH #{dauTri.currentMainQuestionIndex + 1} - 10 ĐIỂM
-                          </span>
-                        </div>
-
-                        <motion.p
+                      <motion.p
                           initial={{ opacity: 0, y: 15 }}
                           animate={{ opacity: 1, y: 0 }}
                           className={`${fontClass} text-white leading-relaxed tracking-wide max-w-4xl mx-auto`}
                         >
-                          {text}
-                        </motion.p>
-                      </>
+                        {text}
+                      </motion.p>
                     );
                   })()
                 ) : (
@@ -228,18 +215,6 @@ export const DauTriViewer: React.FC<DauTriViewerProps> = ({ state, questions }) 
                   </div>
                 )}
               </div>
-
-              {/* Buzzer Banner */}
-              {dauTri.buzzedPlayer && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="inline-flex items-center space-x-3 px-6 py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-black text-base shadow-xl shadow-amber-500/30"
-                >
-                  <Zap className="w-5 h-5" />
-                  <span>THÍ SINH {state.players[dauTri.buzzedPlayer]?.name || dauTri.buzzedPlayer} ĐÃ BẤM CHUÔNG!</span>
-                </motion.div>
-              )}
             </motion.div>
           ) : (
             /* Bonus Stage Banner */
@@ -256,12 +231,6 @@ export const DauTriViewer: React.FC<DauTriViewerProps> = ({ state, questions }) 
                   <Sparkles className="w-4 h-4 text-amber-400" />
                   GÓI CÂU HỎI THƯỞNG (3 CÂU - 15 ĐIỂM)
                 </span>
-
-                {dauTri.activeBonusPlayerPosition && (
-                  <span className="px-4 py-1 rounded-full bg-indigo-600/30 border border-indigo-500/50 text-indigo-300 text-xs font-black uppercase tracking-widest">
-                    THÍ SINH: {state.players[dauTri.activeBonusPlayerPosition]?.name}
-                  </span>
-                )}
               </div>
 
               {/* Bonus Theme */}

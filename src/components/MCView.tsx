@@ -12,6 +12,7 @@ import ChinhPhucView from './views/ChinhPhucView.js';
 import { DauTriMCView } from './views/DauTriMCView.js';
 import { safeFetchJson } from '../utils/api.js';
 import { RoundLogoRenderer } from './common/RoundLogoAssets.js';
+import { resolveDisplayedRound } from '../utils/roundDisplay.js';
 
 const ADMIN_TOKEN = 'OLYMPIA_ADMIN_SECRET_KEY';
 
@@ -108,8 +109,8 @@ export default function MCView() {
     setChatInput('');
   };
 
-  // Get current active round data
-  const round: GameRound = matchState?.currentRound || 'WAITING';
+  // Get currently displayed round data
+  const round: GameRound = resolveDisplayedRound(matchState);
   const buzzerState = matchState?.buzzerState || 'LOCKED';
   const isTimerRunning = matchState?.isTimerRunning || false;
 
@@ -835,7 +836,7 @@ export default function MCView() {
                           </span>
                         )}
                         <strong className="text-base font-extrabold font-mono text-white">
-                          {matchState?.currentRound === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
+                          {round === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
                             ? (matchState?.jeopardy?.separateScores?.[pos as unknown as number] ?? 0)
                             : (player?.score ?? 0)}
                         </strong>

@@ -37,6 +37,7 @@ import {
   GameLogEntry,
   RoundCustomSetting
 } from '../../types.js';
+import { toggleRoundDisplayState } from '../../utils/roundDisplay.js';
 
 export function shuffleArray<T>(arr: T[]): T[] {
   const res = [...arr];
@@ -490,6 +491,7 @@ export class GameManager {
       timerTotal: 0,
       isTimerRunning: false,
       overlayVisible: true,
+      displayedRound: null,
 
       khoi_dong: {
         subRound: null, // Mặc định chưa chọn lượt cá nhân hay chung
@@ -734,7 +736,16 @@ export class GameManager {
     this.state.loadedAt = Date.now();
     this.matchQuestions = matchQuestions;
 
-    const soHN = matchQuestions?.vuot_chuong_ngai_vat?.so_hang_ngang === 8 || matchQuestions?.vuot_chuong_ngai_vat?.hang_ngang?.length === 8 ? 8 : 4;
+    const vcnvList = (matchQuestions?.vcnv_list && matchQuestions.vcnv_list.length > 0)
+      ? matchQuestions.vcnv_list
+      : (matchQuestions?.vuot_chuong_ngai_vat ? [matchQuestions.vuot_chuong_ngai_vat] : []);
+    if (vcnvList.length > 0 && this.matchQuestions) {
+      this.matchQuestions.vuot_chuong_ngai_vat = vcnvList[0];
+    }
+
+    const activeCnv = this.matchQuestions?.vuot_chuong_ngai_vat;
+    const soHN = activeCnv?.so_hang_ngang === 8 || activeCnv?.hang_ngang?.length === 8 ? 8 : 4;
+    this.state.vcnv.selectedCnvIndex = 0;
     this.state.vcnv.soHangNgang = soHN;
     this.state.vcnv.scoringMode = 'TRADITIONAL';
     this.state.vcnv.redCells = {};
@@ -953,57 +964,42 @@ export class GameManager {
   }
 
   public changeRound(round: GameRound): MatchState {
-    this.stopTimer();
-    this.stopAllSounds();
+    // Switching controller tabs preserves every round's state, active timers,
+    // sounds, media playback, and the currently displayed public interface.
     this.state.currentRound = round;
     this.addLog({
       round,
       type: 'ROUND',
-      action: 'Chuyển vòng thi',
-      detail: `Chuyển sang vòng thi: ${round}`
+      action: 'Chuyển tab vòng thi',
+      detail: `Chuyển bảng điều khiển sang vòng thi: ${round}`
     });
-    
-    // Reset global buzzer states
-    this.state.buzzerState = 'LOCKED';
-    this.state.buzzedPlayer = null;
-    this.state.buzzedTimestamp = null;
 
-    if (round === 'KHOI_DONG') {
-      this.state.khoi_dong.subRound = null;
-      this.state.khoi_dong.isConfirmed = false;
-      this.state.khoi_dong.currentPlayerIndex = null;
-      this.state.khoi_dong.currentQuestionIndex = 0;
-      this.state.khoi_dong.isStarted = false;
-    }
+    console.log(`🔄 Admin tab switched to: ${round} (public displayedRound=${this.state.displayedRound || 'WAITING'})`);
+    return this.state;
+  }
 
-    if (round === 'VCNV') {
-      this.state.vcnv.showRows = false;
-    }
+  public toggleRoundDisplay(round: GameRound): MatchState {
+    const prev = this.state.displayedRound ?? null;
+    const next = toggleRoundDisplayState(prev, round);
+    this.state.displayedRound = next;
+    this.addLog({
+      round,
+      type: 'ROUND',
+      action: next ? 'Hiển thị giao diện vòng thi' : 'Ẩn giao diện vòng thi',
+      detail: next
+        ? `Bật hiển thị giao diện vòng ${next} trên màn hình khán giả/overlay`
+        : `Ẩn giao diện vòng ${round}, trở về màn hình chờ`
+    });
 
-    if (round === 'VE_DICH') {
-      this.state.ve_dich.currentPlayerIndex = null;
-    }
-
-    if (round === 'JEOPARDY') {
-      this.playSound('Jeopardy_Start');
-    }
-
-    if (round === 'CHINH_PHUC') {
-      this.playSound('Brainiest_Start');
-    }
-
-    if (round === 'DAU_TRI') {
-      this.playSound('UC_Start');
-    }
-
-    console.log(`🔄 Round changed to: ${round}`);
+    console.log(`📺 Round display toggled: ${prev || 'WAITING'} -> ${next || 'WAITING'}`);
     return this.state;
   }
 
   // --- TIMER MANAGEMENT ---
 
   private updateTangTocHintIndex(): void {
-    if (this.state.currentRound === 'TANG_TOC' && this.state.tang_toc.mode === 'IMPROVED') {
+    const activeRound = this.state.displayedRound || this.state.currentRound;
+    if (activeRound === 'TANG_TOC' && this.state.tang_toc.mode === 'IMPROVED') {
       const elapsed = Math.max(0, this.timerTotalDuration - this.timerSecondsRemaining);
       const maxHintIndex = this.timerTotalDuration === 40 ? 3 : 2;
       const hintIdx = Math.min(Math.floor(elapsed / 10), maxHintIndex);
@@ -1152,8 +1148,10 @@ export class GameManager {
    * This synchronous operation prevents race conditions on millisecond scales.
    */
   public pressBuzzer(position: 1 | 2 | 3 | 4): { success: boolean; error?: string } {
+    const activeRound = this.state.displayedRound || this.state.currentRound;
+
     // Jeopardy round special handling for fouls & stages
-    if (this.state.currentRound === 'JEOPARDY' && this.state.jeopardy) {
+    if (activeRound === 'JEOPARDY' && this.state.jeopardy) {
       const jp = this.state.jeopardy;
       if (this.state.buzzerState === 'BUZZED' || jp.buzzedPlayer || jp.clueStage === 'FINISHED') {
         return { success: false };
@@ -1187,7 +1185,7 @@ export class GameManager {
     }
 
     // 1. Check for Buzzer State
-    if (this.state.currentRound === 'VE_DICH') {
+    if (activeRound === 'VE_DICH') {
       const activePlayerIdx = this.state.ve_dich.currentPlayerIndex;
       if (activePlayerIdx === null) {
         return { success: false, error: 'Không có lượt chơi Về đích nào đang hoạt động!' };
@@ -1213,7 +1211,7 @@ export class GameManager {
     }
 
     // 2. Extra validations based on Round
-    if (this.state.currentRound === 'KHOI_DONG' && this.state.khoi_dong.subRound === 'COLLECTIVE') {
+    if (activeRound === 'KHOI_DONG' && this.state.khoi_dong.subRound === 'COLLECTIVE') {
       const kd = this.state.khoi_dong;
       if (kd.disqualifiedPlayers?.includes(position)) {
         return { success: false, error: 'Bạn đã bị loại khỏi lượt thi Khởi Động chung này!' };
@@ -1223,7 +1221,7 @@ export class GameManager {
       }
     }
 
-    if (this.state.currentRound === 'CH_PHU') {
+    if (activeRound === 'CH_PHU') {
       if (this.state.cau_hoi_phu.ruleMode === 'SHOOTOUT') {
         return { success: false, error: 'Luật thi Luân lưu không sử dụng chuông giành quyền!' };
       }
@@ -1236,7 +1234,7 @@ export class GameManager {
       }
     }
 
-    if (this.state.currentRound === 'TANG_TOC' && this.state.tang_toc.mode === 'IMPROVED') {
+    if (activeRound === 'TANG_TOC' && this.state.tang_toc.mode === 'IMPROVED') {
       if (this.state.tang_toc.blockedPlayers?.includes(position)) {
         return { success: false, error: 'Bạn đã bị mất lượt ở câu hỏi này do trả lời sai trước đó!' };
       }
@@ -1253,14 +1251,14 @@ export class GameManager {
     this.playSound('General_Buzz');
 
     this.addLog({
-      round: this.state.currentRound,
+      round: activeRound,
       player: position,
       type: 'BUZZER',
       action: 'Nhấn chuông giành quyền',
-      detail: `Thí sinh bấm chuông giành quyền trả lời ở vòng ${this.state.currentRound}`
+      detail: `Thí sinh bấm chuông giành quyền trả lời ở vòng ${activeRound}`
     });
 
-    if (this.state.currentRound === 'CH_PHU') {
+    if (activeRound === 'CH_PHU') {
       this.state.cau_hoi_phu.buzzedPlayer = position;
       if (this.state.cau_hoi_phu.ruleMode === 'SHOOTOUT') {
         this.pauseSound('Additional_10Seconds');
@@ -1269,24 +1267,24 @@ export class GameManager {
       }
     }
 
-    if (this.state.currentRound === 'TANG_TOC') {
+    if (activeRound === 'TANG_TOC') {
       this.pauseSound('Acceleration_10Seconds');
       this.pauseSound('Acceleration_20Seconds');
       this.pauseSound('Acceleration_30Seconds');
       this.pauseSound('Acceleration_40Seconds');
     }
 
-    if (this.state.currentRound === 'JEOPARDY' && this.state.jeopardy) {
+    if (activeRound === 'JEOPARDY' && this.state.jeopardy) {
       this.state.jeopardy.buzzedPlayer = position;
       // Reset 5s timer for player answer
       this.jeopardyStart5sTimer();
     }
 
     // Pause the active game timer when buzzed (EXCEPT for O22 collective round where timer runs continuously, and Jeopardy which has its own 5s answer timer)
-    const isO22Collective = this.state.currentRound === 'KHOI_DONG' && 
+    const isO22Collective = activeRound === 'KHOI_DONG' && 
                             this.state.khoi_dong?.subRound === 'COLLECTIVE' && 
                             this.state.khoi_dong?.collectiveRule === 'O22';
-    if (!isO22Collective && this.state.currentRound !== 'JEOPARDY') {
+    if (!isO22Collective && activeRound !== 'JEOPARDY') {
       this.pauseTimer();
     }
 
@@ -1656,6 +1654,60 @@ export class GameManager {
     for (let i = 1; i <= rowCount; i++) {
       this.state.vcnv.rows[i] = { id: i, isOpen: false, isAnswered: false, playerAnswers: {}, showAnswers: false };
     }
+  }
+
+  public selectVcnvObstacle(index: number): boolean {
+    if (!this.matchQuestions) return false;
+    const list = (this.matchQuestions.vcnv_list && this.matchQuestions.vcnv_list.length > 0)
+      ? this.matchQuestions.vcnv_list
+      : (this.matchQuestions.vuot_chuong_ngai_vat ? [this.matchQuestions.vuot_chuong_ngai_vat] : []);
+    if (list.length === 0) return false;
+    const safeIdx = Math.max(0, Math.min(index, list.length - 1));
+    const chosen = list[safeIdx];
+    this.matchQuestions = {
+      ...this.matchQuestions,
+      vuot_chuong_ngai_vat: chosen
+    };
+
+    const soHN: 4 | 8 = chosen.so_hang_ngang === 8 || (chosen.hang_ngang && chosen.hang_ngang.length === 8) ? 8 : 4;
+    const rowCount = soHN === 8 ? 8 : 5;
+    const rows: MatchState['vcnv']['rows'] = {};
+    for (let i = 1; i <= rowCount; i++) {
+      rows[i] = { id: i, isOpen: false, isAnswered: false, playerAnswers: {}, showAnswers: false };
+    }
+
+    this.stopTimer();
+    this.resetTimer();
+    this.lockBuzzer();
+    this.state.vcnv = {
+      showRows: this.state.vcnv.showRows ?? false,
+      selectedRow: null,
+      rows,
+      revealedSegments: [],
+      cnvBuzzedPlayer: null,
+      cnvBuzzerLocked: false,
+      cnvBuzzedTimestamp: null,
+      cnvSolved: false,
+      cnvWinnerPosition: null,
+      cnvBuzzedPlayers: [],
+      cnvBlockedPlayers: [],
+      soHangNgang: soHN,
+      selectedCnvIndex: safeIdx,
+      scoringMode: this.state.vcnv.scoringMode || 'TRADITIONAL',
+      redCells: {},
+      isLast15sRunning: false,
+      isLast15sStarted: false
+    };
+    return true;
+  }
+
+  public resetAllMatchState(): void {
+    this.stopTimer();
+    this.stopAllSounds();
+    this.matchQuestions = null;
+    this.state = this.getInitialState();
+    this.state.matchCode = '';
+    this.state.loadedAt = 0;
   }
 
   public penalizeObstacleSpecific(position: 1 | 2 | 3 | 4): void {

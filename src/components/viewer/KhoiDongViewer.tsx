@@ -95,16 +95,6 @@ export default function KhoiDongViewer({ matchState, matchQuestions }: KhoiDongV
             </div>
           )}
 
-          {/* TIMER COUNTDOWN BADGE FOR BOTH INDIVIDUAL AND COLLECTIVE */}
-          {(isTimerRunning || timerSeconds > 0) && (
-            <div className="flex items-center gap-2 bg-slate-950/90 border border-amber-500/50 px-3.5 py-1.5 rounded-xl shadow-lg animate-pulse">
-              <span className="text-sm">⏱️</span>
-              <span className="text-base font-mono font-black text-amber-300">
-                {Math.ceil(timerSeconds)}s
-              </span>
-            </div>
-          )}
-
           {!isIndividual && (
             /* Special status tags for Collective round */
             khoiDong.timerType === 'FIRST_5S' ? (
@@ -116,22 +106,6 @@ export default function KhoiDongViewer({ matchState, matchQuestions }: KhoiDongV
               <div className="bg-rose-500/20 border border-rose-500/50 px-3 py-1.5 rounded-xl text-rose-300 font-bold text-xs animate-pulse flex items-center gap-1">
                 <span>🗣️</span>
                 <span>5s trả lời</span>
-              </div>
-            ) : matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer ? (
-              <div className="bg-emerald-500/20 border border-emerald-500/50 px-3 py-1.5 rounded-xl text-emerald-300 font-bold text-xs truncate max-w-[180px] flex items-center gap-1">
-                <span>🔔</span>
-                <span className="truncate">
-                  {(() => {
-                    const buzzedPos = matchState.buzzedPlayer as 1 | 2 | 3 | 4;
-                    const rawName = matchState.players[buzzedPos]?.name || `Thí sinh ${buzzedPos}`;
-                    const scoringMode = khoiDong.collectiveScoringMode || 'TRADITIONAL';
-                    if (scoringMode !== 'TRADITIONAL') {
-                      const wrongCount = khoiDong.wrongCounts?.[buzzedPos] ?? 0;
-                      return `${rawName} | ${wrongCount}`;
-                    }
-                    return rawName;
-                  })()}
-                </span>
               </div>
             ) : null
           )}

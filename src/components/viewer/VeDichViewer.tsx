@@ -44,8 +44,12 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
     return matchQuestions.ve_dich.cau_hoi.find((q: any) => q.id === activeQuestionChoice.questionId);
   }, [activeTurn?.currentQuestionConfirmed, activeQuestionChoice?.questionId, matchQuestions]);
 
-  const defaultTotalTime = matchState.timerTotal || (pointsOfCurrentQ === 10 ? 10 : pointsOfCurrentQ === 20 ? 15 : pointsOfCurrentQ === 30 ? 20 : 30);
-  const displaySeconds = (isTimerRunning || timerSeconds > 0) ? timerSeconds : defaultTotalTime;
+  const defaultTotalTime = (practiceTimer?.isRunning && practiceTimer.duration)
+    ? practiceTimer.duration
+    : (matchState.timerTotal || (pointsOfCurrentQ === 10 ? 10 : pointsOfCurrentQ === 20 ? 15 : pointsOfCurrentQ === 30 ? 20 : 30));
+  const displaySeconds = practiceTimer?.isRunning
+    ? practiceTimer.secondsLeft
+    : ((isTimerRunning || timerSeconds > 0) ? timerSeconds : defaultTotalTime);
 
   // Track grading feedback for each contestant (correct / incorrect for 3s)
   const [gradedFeedback, setGradedFeedback] = useState<Record<number, { type: 'correct' | 'incorrect'; pointsDelta: number }>>({});
@@ -113,15 +117,11 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
 
   return (
     <div className="relative w-full h-full p-2" id="ve-dich-viewer-root">
-      {/* PRACTICE TIMER OVERLAY BADGE */}
+      {/* PRACTICE MODE LABEL (BorderTimer displays countdown) */}
       {practiceTimer?.isRunning && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-amber-500/20 border-2 border-amber-400 text-amber-300 backdrop-blur-md px-6 py-2 rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.5)] flex items-center gap-3 animate-pulse">
-          <Clock className="w-5 h-5 text-amber-400" />
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-amber-500/20 border-2 border-amber-400 text-amber-300 backdrop-blur-md px-5 py-1.5 rounded-2xl shadow-[0_0_24px_rgba(245,158,11,0.4)] flex items-center gap-2 animate-pulse">
           <span className="text-sm font-black uppercase tracking-wider">
             THỰC HÀNH - {practiceTimer.type === 'MAIN' ? 'THI CHÍNH' : 'GIÀNH QUYỀN'}
-          </span>
-          <span className="text-xl font-mono font-black text-white bg-amber-500/30 px-3 py-0.5 rounded-lg border border-amber-400/40">
-            {practiceTimer.secondsLeft}s
           </span>
         </div>
       )}
@@ -233,10 +233,14 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
 
                   if (feedback?.type === 'correct') {
                     cardBgClass = "bg-emerald-950/90 border-2 border-emerald-400 shadow-xl shadow-emerald-500/30 scale-102";
-                    statusBadge = <span className="text-[10px] bg-emerald-500 text-slate-950 font-black px-2 py-0.5 rounded font-mono uppercase">ĐÚNG {feedback.pointsDelta > 0 ? `+${feedback.pointsDelta}` : ''}</span>;
+                    statusBadge = feedback.pointsDelta !== 0 ? (
+                      <span className="text-[11px] bg-emerald-500 text-slate-950 font-black px-2 py-0.5 rounded font-mono">+{feedback.pointsDelta}</span>
+                    ) : null;
                   } else if (feedback?.type === 'incorrect') {
                     cardBgClass = "bg-red-950/90 border-2 border-red-500 shadow-xl shadow-red-500/30 scale-102";
-                    statusBadge = <span className="text-[10px] bg-red-500 text-white font-black px-2 py-0.5 rounded font-mono uppercase">SAI {feedback.pointsDelta}</span>;
+                    statusBadge = feedback.pointsDelta !== 0 ? (
+                      <span className="text-[11px] bg-red-500 text-white font-black px-2 py-0.5 rounded font-mono">{feedback.pointsDelta}</span>
+                    ) : null;
                   } else if (isBuzzed) {
                     cardBgClass = "bg-yellow-950/90 border-2 border-yellow-400 shadow-xl shadow-yellow-500/30 ring-2 ring-yellow-400 animate-pulse";
                     statusBadge = null;
@@ -311,10 +315,14 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
 
                       if (feedback?.type === 'correct') {
                         rowBgClass = "bg-emerald-950/90 border-2 border-emerald-400 text-emerald-200 shadow-md shadow-emerald-500/20";
-                        badge = <span className="text-[9px] font-black text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 rounded uppercase">ĐÚNG {feedback.pointsDelta > 0 ? `+${feedback.pointsDelta}` : ''}</span>;
+                        badge = feedback.pointsDelta !== 0 ? (
+                          <span className="text-[10px] font-black text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 rounded font-mono">+{feedback.pointsDelta}</span>
+                        ) : null;
                       } else if (feedback?.type === 'incorrect') {
                         rowBgClass = "bg-red-950/90 border-2 border-red-500 text-red-200 shadow-md shadow-red-500/20";
-                        badge = <span className="text-[9px] font-black text-red-300 bg-red-500/20 border border-red-500/40 px-1.5 py-0.5 rounded uppercase">SAI {feedback.pointsDelta}</span>;
+                        badge = feedback.pointsDelta !== 0 ? (
+                          <span className="text-[10px] font-black text-red-300 bg-red-500/20 border border-red-500/40 px-1.5 py-0.5 rounded font-mono">{feedback.pointsDelta}</span>
+                        ) : null;
                       } else if (isBuzzed) {
                         rowBgClass = "bg-yellow-950/90 border-2 border-yellow-400 text-yellow-200 shadow-lg shadow-yellow-500/30 ring-2 ring-yellow-400 animate-pulse";
                         badge = null;
@@ -340,19 +348,6 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
                 </div>
               </div>
 
-              {/* Golden Star Ambient Banner */}
-              {activeTurn.starUsed && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-3 bg-yellow-500/15 border border-yellow-500/20 rounded-xl flex items-center gap-2.5 text-yellow-300 shrink-0"
-                >
-                  <Star className="w-4 h-4 fill-current shrink-0 animate-bounce text-yellow-400" />
-                  <div className="text-[11px] leading-tight">
-                    <strong className="block font-bold">ĐÃ ĐẶT NGÔI SAO HY VỌNG!</strong>
-                  </div>
-                </motion.div>
-              )}
             </div>
 
             {/* RIGHT SIDE PANEL: LIVE INTERACTION & QUESTION (COL SPAN 8) */}
@@ -370,19 +365,6 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
                   >
                     {/* Perimeter Border Timer */}
                     <BorderTimer seconds={displaySeconds} total={defaultTotalTime} isRunning={isTimerRunning || !!veDich?.practiceTimer?.isRunning} />
-
-                    {/* Top-Right Star Badge for NSHV */}
-                    {activeTurn.starUsed && (
-                      <div className="absolute top-4 right-4 z-20 flex items-center gap-2 bg-yellow-500/20 border border-yellow-400/50 px-3.5 py-1.5 rounded-2xl shadow-[0_0_20px_rgba(250,204,21,0.4)] backdrop-blur-md">
-                        <motion.div
-                          animate={{ rotate: [0, 15, -15, 0], scale: [1, 1.25, 1] }}
-                          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                        >
-                          <Star className="w-6 h-6 text-yellow-300 fill-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]" />
-                        </motion.div>
-                        <span className="text-xs font-black text-yellow-300 uppercase tracking-wider">Ngôi Sao Hy Vọng</span>
-                      </div>
-                    )}
 
                     {(() => {
                       const text = activeQuestionItem.noi_dung || '';
@@ -432,20 +414,7 @@ export default function VeDichViewer({ matchState, matchQuestions }: VeDichViewe
                     exit={{ opacity: 0 }}
                     className="w-full h-full p-8 bg-slate-950 border border-slate-850 rounded-2xl flex flex-col items-center justify-center text-center min-h-[360px] relative overflow-hidden"
                   >
-                    {/* Top-Right Star Badge for NSHV even in placeholder if chosen */}
-                    {activeTurn.starUsed && (
-                      <div className="absolute top-4 right-4 z-20 flex items-center gap-2 bg-yellow-500/20 border border-yellow-400/50 px-3.5 py-1.5 rounded-2xl shadow-[0_0_20px_rgba(250,204,21,0.4)] backdrop-blur-md">
-                        <motion.div
-                          animate={{ rotate: [0, 15, -15, 0], scale: [1, 1.25, 1] }}
-                          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                        >
-                          <Star className="w-6 h-6 text-yellow-300 fill-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]" />
-                        </motion.div>
-                        <span className="text-xs font-black text-yellow-300 uppercase tracking-wider">Ngôi Sao Hy Vọng</span>
-                      </div>
-                    )}
-
-                    <div className="text-6xl mb-4 animate-spin duration-1000">⭐️</div>
+                    <Award className="w-16 h-16 mb-4 text-teal-400/80 animate-pulse" />
                     <h4 className="text-lg font-black text-slate-300 uppercase tracking-widest">
                       Sẵn Sàng Cho Câu Số {currentQIndex + 1} ({pointsOfCurrentQ || 20}Đ)
                     </h4>

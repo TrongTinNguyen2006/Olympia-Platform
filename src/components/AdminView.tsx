@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useGameSocket } from '../hooks/useGameSocket.js';
 import { useSoundEngine } from '../hooks/useSoundEngine.js';
 import { SocketEvent, GameRound } from '../types.js';
@@ -37,9 +37,12 @@ import {
   Radio,
   Tv,
   Eye,
+  EyeOff,
   FileText,
-  Settings2
+  Settings2,
+  Bell
 } from 'lucide-react';
+import { isRoundInterfaceDisplayed } from '../utils/roundDisplay.js';
 import { motion, AnimatePresence } from 'motion/react';
 import HelpTip from './admin/HelpTip.js';
 import { UserProfile } from './auth/AuthModal.js';
@@ -60,6 +63,15 @@ import UniversalMediaPlayer from './UniversalMediaPlayer.js';
 import RoundCustomizerModal from './admin/RoundCustomizerModal.js';
 import RoundSoundPanel from './admin/RoundSoundPanel.js';
 import { RoundLogoRenderer } from './common/RoundLogoAssets.js';
+import NotificationToastStack from './admin/NotificationToastStack.js';
+import {
+  ControllerToast,
+  ControllerToastType,
+  enqueueControllerToast,
+  dismissControllerToast,
+  markToastHovered,
+  getActiveBuzzedPositions,
+} from '../utils/toastQueue.js';
 
 const ADMIN_TOKEN = 'OLYMPIA_ADMIN_SECRET_KEY';
 
@@ -67,6 +79,7 @@ interface AdminViewProps {
   currentUser?: UserProfile | null;
   sessionToken?: string | null;
   roleTokens?: Record<string, string>;
+  onUpdateRoleTokens?: (tokens: Record<string, string>) => void;
   onOpenAuthModal?: () => void;
   onOpenSuperAdmin?: () => void;
   onLogout?: () => void;
@@ -76,6 +89,7 @@ export default function AdminView({
   currentUser,
   sessionToken,
   roleTokens = {},
+  onUpdateRoleTokens,
   onOpenAuthModal,
   onOpenSuperAdmin,
   onLogout
@@ -83,12 +97,133 @@ export default function AdminView({
   const {
     matchState,
     isConnected,
+    errorMsg,
     chatMessages,
     sendChatMessage,
     adminAuth,
     adminCommand,
     socket,
   } = useGameSocket();
+
+  // FIFO Top-Right Controller Notifications (max 3, 10s idle / 3s on hover)
+  const [toasts, setToasts] = useState<ControllerToast[]>([]);
+  const toastSeqRef = useRef(0);
+
+  const pushToast = useCallback((type: ControllerToastType, title: string, message: string) => {
+    toastSeqRef.current += 1;
+    const id = `toast-${Date.now()}-${toastSeqRef.current}`;
+    setToasts((prev) => enqueueControllerToast(prev, { id, type, title, message }));
+  }, []);
+
+  const handleDismissToast = useCallback((id: string) => {
+    setToasts((prev) => dismissControllerToast(prev, id));
+  }, []);
+
+  const handleHoverToast = useCallback((id: string) => {
+    setToasts((prev) => markToastHovered(prev, id));
+  }, []);
+
+  // Track real-time matchState diffs for notifications (join/leave, score +/-, buzzer)
+  const prevSnapshotRef = useRef<{
+    initialized: boolean;
+    connected: Record<number, boolean>;
+    names: Record<number, string>;
+    scores: Record<number, number>;
+    scoringKey: string;
+    buzzed: Set<number>;
+  }>({
+    initialized: false,
+    connected: {},
+    names: {},
+    scores: {},
+    scoringKey: '',
+    buzzed: new Set<number>(),
+  });
+  const wasConnectedRef = useRef(false);
+  const lastErrorMsgRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isConnected) {
+      wasConnectedRef.current = true;
+    } else if (wasConnectedRef.current) {
+      pushToast('ERROR', 'Mất kết nối máy chủ', 'Đang thử kết nối lại tới hệ thống...');
+    }
+  }, [isConnected, pushToast]);
+
+  useEffect(() => {
+    if (errorMsg && errorMsg !== lastErrorMsgRef.current) {
+      lastErrorMsgRef.current = errorMsg;
+      pushToast('ERROR', 'Lỗi hệ thống', errorMsg);
+    } else if (!errorMsg) {
+      lastErrorMsgRef.current = null;
+    }
+  }, [errorMsg, pushToast]);
+
+  useEffect(() => {
+    if (!matchState?.players) return;
+    const isJeopardySeparate =
+      matchState.currentRound === 'JEOPARDY' && matchState.jeopardy?.scoringMode === 'SEPARATE';
+    const scoringKey = isJeopardySeparate ? 'JEOPARDY_SEPARATE' : 'MAIN';
+    const activeBuzzed = getActiveBuzzedPositions(matchState);
+    const activeBuzzedSet = new Set<number>(activeBuzzed);
+    const snap = prevSnapshotRef.current;
+
+    if (!snap.initialized) {
+      ([1, 2, 3, 4] as const).forEach((pos) => {
+        const p = matchState.players[pos];
+        snap.connected[pos] = Boolean(p && p.socketId !== null);
+        snap.names[pos] = p?.name || `Bàn ${pos}`;
+        snap.scores[pos] = isJeopardySeparate
+          ? (matchState.jeopardy?.separateScores?.[pos] ?? 0)
+          : (p?.score ?? 0);
+      });
+      snap.scoringKey = scoringKey;
+      snap.buzzed = activeBuzzedSet;
+      snap.initialized = true;
+      return;
+    }
+
+    const scoringModeChanged = snap.scoringKey !== scoringKey;
+
+    ([1, 2, 3, 4] as const).forEach((pos) => {
+      const p = matchState.players[pos];
+      const isNowConnected = Boolean(p && p.socketId !== null);
+      const currentName = p?.name || snap.names[pos] || `Bàn ${pos}`;
+      const currentScore = isJeopardySeparate
+        ? (matchState.jeopardy?.separateScores?.[pos] ?? 0)
+        : (p?.score ?? 0);
+
+      // (1) Login / disconnect
+      if (isNowConnected && !snap.connected[pos]) {
+        pushToast('CONNECT', 'Thí sinh đăng nhập', `${currentName} (Bàn ${pos}) đã vào phòng.`);
+      } else if (!isNowConnected && snap.connected[pos]) {
+        pushToast('DISCONNECT', 'Mất kết nối', `${snap.names[pos] || `Bàn ${pos}`} (Bàn ${pos}) đã rời phòng.`);
+      }
+
+      // (2) Score +/-
+      if (!scoringModeChanged && currentScore !== snap.scores[pos]) {
+        const diff = currentScore - snap.scores[pos];
+        if (diff > 0) {
+          pushToast('SCORE_UP', `Cộng điểm (+${diff})`, `${currentName}: ${snap.scores[pos]} → ${currentScore}đ`);
+        } else {
+          pushToast('SCORE_DOWN', `Trừ điểm (${diff})`, `${currentName}: ${snap.scores[pos]} → ${currentScore}đ`);
+        }
+      }
+
+      // (3) Buzzer signal
+      if (activeBuzzedSet.has(pos) && !snap.buzzed.has(pos)) {
+        pushToast('BUZZ', 'Bấm chuông!', `${currentName} (Bàn ${pos}) đã bấm chuông!`);
+      }
+
+      snap.connected[pos] = isNowConnected;
+      if (p?.name) snap.names[pos] = p.name;
+      else if (!isNowConnected) snap.names[pos] = `Bàn ${pos}`;
+      snap.scores[pos] = currentScore;
+    });
+
+    snap.scoringKey = scoringKey;
+    snap.buzzed = activeBuzzedSet;
+  }, [matchState, pushToast]);
 
   const {
     triggerPlaySound,
@@ -110,6 +245,56 @@ export default function AdminView({
   const [loadSuccessModal, setLoadSuccessModal] = useState<any | null>(null);
   const [loadErrorMsg, setLoadErrorMsg] = useState('');
   const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null);
+  const [showResetAllModal, setShowResetAllModal] = useState(false);
+  const [resettingAll, setResettingAll] = useState(false);
+
+  const handleConfirmResetAll = async () => {
+    setResettingAll(true);
+    try {
+      // 1. Reset players, match state, timer, audio, and loaded questions on server
+      adminCommand(SocketEvent.ADMIN_RESET_ALL);
+      setMatchQuestions(null);
+      setInputMatchCode('');
+      setInputMatchPassword('');
+      setLoadSuccessModal(null);
+      setLoadErrorMsg('');
+      setCopiedLinkKey(null);
+
+      // 2. Rotate & revoke all sub-web role tokens
+      if (sessionToken) {
+        const res = await safeFetchJson<{ success: boolean; roleTokens?: Record<string, string>; message?: string }>(
+          '/api/auth/rotate-role-tokens',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${sessionToken}`
+            },
+            body: JSON.stringify({ sessionToken })
+          }
+        );
+        if (res && res.success && res.roleTokens && onUpdateRoleTokens) {
+          onUpdateRoleTokens(res.roleTokens);
+        } else if (res && !res.success) {
+          pushToast('ERROR', 'Lỗi reset đường dẫn', res.message || 'Đã reset phòng nhưng không thể làm mới đường dẫn web con.');
+          setShowResetAllModal(false);
+          return;
+        }
+      }
+
+      setShowResetAllModal(false);
+      pushToast(
+        'INFO',
+        'Reset phòng thành công',
+        'Đã xóa toàn bộ người chơi, reset đề đã nạp và tạo mới toàn bộ link kết nối web con.'
+      );
+    } catch (err) {
+      pushToast('ERROR', 'Lỗi reset phòng thi', (err as Error).message || 'Lỗi khi reset phòng thi.');
+      setShowResetAllModal(false);
+    } finally {
+      setResettingAll(false);
+    }
+  };
 
   // Tournament Name editing states
   const [tournamentNameInput, setTournamentNameInput] = useState(matchState?.tournamentName || 'Đường Lên Đỉnh Olympia');
@@ -219,8 +404,27 @@ export default function AdminView({
   };
 
   const handleChangeRound = (newRound: GameRound) => {
-    triggerStopAll();
     adminCommand(SocketEvent.CHANGE_ROUND, { round: newRound });
+  };
+
+  const ROUND_LABELS: Record<GameRound, string> = {
+    WAITING: 'Phòng Đợi',
+    KHOI_DONG: '1. Khởi Động',
+    VCNV: '2. VCNV',
+    TANG_TOC: '3. Tăng Tốc',
+    VE_DICH: '4. Về Đích',
+    CH_PHU: '5. Câu Hỏi Phụ',
+    JEOPARDY: '6. Jeopardy!',
+    MA_TRAN_KEP: '7. Ma Trận Kép',
+    CHINH_PHUC: '8. Chinh Phục',
+    DAU_TRI: '9. Đấu Trí',
+    SUMMARY: 'Tổng Kết Điểm',
+  };
+
+  const displayedRound = matchState?.displayedRound ?? null;
+
+  const handleToggleRoundDisplay = (round: GameRound) => {
+    adminCommand(SocketEvent.ADMIN_TOGGLE_ROUND_DISPLAY, { round });
   };
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -261,10 +465,13 @@ export default function AdminView({
         });
         setInputMatchPassword('');
       } else {
-        setLoadErrorMsg(data?.message || 'Không thể nạp bộ đề.');
+        const msg = data?.message || 'Không thể nạp bộ đề.';
+        setLoadErrorMsg(msg);
+        pushToast('ERROR', 'Không thể nạp bộ đề', msg);
       }
     } catch (err) {
       setLoadErrorMsg('Lỗi kết nối tới máy chủ.');
+      pushToast('ERROR', 'Lỗi nạp bộ đề', 'Lỗi kết nối tới máy chủ.');
     } finally {
       setLoadLoading(false);
     }
@@ -279,6 +486,7 @@ export default function AdminView({
 
   const origin = window.location.origin;
   const currentRound: GameRound = matchState?.currentRound || 'WAITING';
+  const isCurrentRoundDisplayed = isRoundInterfaceDisplayed(matchState, currentRound);
 
   // Sub-links configuration (Single Player link + MC + Scoreboard + Overlay + Viewer)
   const subLinks = [
@@ -396,9 +604,12 @@ export default function AdminView({
 
               {/* BOTTOM SUB-ROW: 4 CONTESTANT BADGES (PROPORTIONATELY COMPACT) */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 w-full">
-                {([1, 2, 3, 4] as const).map((pos) => {
+                {(() => {
+                  const buzzedPositions = getActiveBuzzedPositions(matchState);
+                  return ([1, 2, 3, 4] as const).map((pos) => {
                   const player = matchState?.players[pos];
                   const isJoined = player && player.socketId !== null;
+                  const isBuzzed = buzzedPositions.includes(pos);
                   const displayScore = matchState?.currentRound === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
                     ? (matchState?.jeopardy?.separateScores?.[pos] ?? 0)
                     : (player?.score ?? 0);
@@ -407,16 +618,22 @@ export default function AdminView({
                     <div
                       key={pos}
                       className={`px-2.5 py-1.5 sm:py-2 rounded-xl border flex items-center justify-between gap-1.5 transition-all shadow-sm min-h-[46px] sm:min-h-[50px] ${
-                        isJoined
+                        isBuzzed
+                          ? 'bg-amber-400/25 border-2 border-amber-400 ring-2 ring-amber-400/60 shadow-[0_0_20px_rgba(251,191,36,0.45)] animate-pulse'
+                          : isJoined
                           ? 'bg-slate-950 border-teal-500/50 ring-1 ring-teal-500/20 shadow-teal-500/5'
                           : 'bg-slate-950/80 border-slate-800'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                        <span className="w-5.5 h-5.5 sm:w-6 sm:h-6 rounded-lg bg-slate-850 font-black text-[11px] sm:text-xs flex items-center justify-center text-teal-300 border border-slate-700/80 shrink-0">
-                          {pos}
+                        <span className={`w-5.5 h-5.5 sm:w-6 sm:h-6 rounded-lg font-black text-[11px] sm:text-xs flex items-center justify-center border shrink-0 ${
+                          isBuzzed
+                            ? 'bg-amber-400 text-slate-950 border-yellow-200 shadow-md'
+                            : 'bg-slate-850 text-teal-300 border-slate-700/80'
+                        }`}>
+                          {isBuzzed ? <Bell className="w-3.5 h-3.5 fill-current" /> : pos}
                         </span>
-                        <span className="font-bold text-white text-xs sm:text-[13px] truncate">
+                        <span className={`font-bold text-xs sm:text-[13px] truncate ${isBuzzed ? 'text-amber-200 font-black' : 'text-white'}`}>
                           {player?.name || `Bàn ${pos}`}
                         </span>
                       </div>
@@ -443,7 +660,8 @@ export default function AdminView({
                       </div>
                     </div>
                   );
-                })}
+                });
+                })()}
               </div>
             </div>
 
@@ -508,6 +726,16 @@ export default function AdminView({
                   <span className="whitespace-nowrap">{matchState?.overlayVisible === false ? 'Overlay: ẨN' : 'Overlay: HIỆN'}</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowResetAllModal(true)}
+                  className="px-2.5 py-1.5 bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-300 text-[11px] sm:text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                  title="Xóa toàn bộ thí sinh, reset đề đã nạp và vô hiệu hóa/tạo mới tất cả link web con"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-red-400" />
+                  <span className="whitespace-nowrap">Reset Phòng</span>
+                </button>
+
                 {onLogout && (
                   <button
                     type="button"
@@ -548,6 +776,7 @@ export default function AdminView({
                 { id: 'SUMMARY', label: 'Tổng Kết Điểm' },
               ] as const).map((r) => {
                 const isActive = currentRound === r.id;
+                const isLiveDisplayed = r.id !== 'WAITING' && displayedRound === r.id;
                 const customSetting = matchState?.roundCustomSettings?.[r.id];
                 const customLogo = customSetting?.customLogoUrl || customSetting?.logoUrl;
 
@@ -556,9 +785,12 @@ export default function AdminView({
                     key={r.id}
                     type="button"
                     onClick={() => handleChangeRound(r.id)}
+                    title={isLiveDisplayed ? `${r.label} (đang hiển thị giao diện)` : r.label}
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
                       isActive
                         ? 'bg-gradient-to-r from-teal-500/20 to-indigo-500/20 border-teal-500 text-teal-300 shadow-sm shadow-teal-500/10'
+                        : isLiveDisplayed
+                        ? 'bg-emerald-950/40 border-emerald-500/60 text-emerald-300 hover:border-emerald-400'
                         : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -568,7 +800,12 @@ export default function AdminView({
                       </div>
                     )}
                     <span className="whitespace-nowrap">{r.label}</span>
-                    {isActive && <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-ping shrink-0" />}
+                    {isLiveDisplayed && (
+                      <span
+                        className="w-2 h-2 bg-emerald-400 rounded-full shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+                        aria-label="Đang hiển thị"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -582,6 +819,52 @@ export default function AdminView({
         
         {/* FULL WIDTH DYNAMIC ROUND PANEL */}
         <main className="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-4 min-h-[350px] shadow-xl flex flex-col">
+
+          {/* UNIFIED ROUND INTERFACE DISPLAY TOGGLE BAR (All non-WAITING rounds) */}
+          {currentRound !== 'WAITING' && (
+            <div className="mb-3 pb-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                    isCurrentRoundDisplayed
+                      ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.9)]'
+                      : 'bg-slate-600'
+                  }`}
+                />
+                <span className="text-xs font-bold text-slate-200 truncate">
+                  {ROUND_LABELS[currentRound]}
+                </span>
+                {displayedRound && displayedRound !== currentRound && (
+                  <span className="text-[11px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-md whitespace-nowrap">
+                    Đang chiếu: {ROUND_LABELS[displayedRound]}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleToggleRoundDisplay(currentRound)}
+                aria-pressed={isCurrentRoundDisplayed}
+                className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold transition-all flex items-center gap-2 cursor-pointer active:scale-95 shrink-0 ${
+                  isCurrentRoundDisplayed
+                    ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow-md shadow-emerald-600/25'
+                    : 'bg-slate-950 hover:bg-indigo-600/25 border-indigo-500/50 text-indigo-300 hover:text-white'
+                }`}
+              >
+                {isCurrentRoundDisplayed ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Đang hiển thị giao diện (Bấm để ẩn)</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Hiển thị giao diện</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
           
           {/* TAB 1: PHÒNG ĐỢI (WAITING ROOM & LOBBY HUB) */}
           {currentRound === 'WAITING' && (
@@ -1280,6 +1563,67 @@ export default function AdminView({
         onClose={() => setShowRoundCustomizer(false)}
         matchState={matchState}
         adminCommand={adminCommand}
+      />
+
+      {/* RESET ALL CONFIRMATION MODAL */}
+      {showResetAllModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-red-500/40 rounded-2xl shadow-2xl p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-400" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-black text-white">Xác nhận Reset toàn bộ phòng thi?</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Hành động này không thể hoàn tác và sẽ thực hiện đồng thời cả 3 tác vụ sau:
+                </p>
+              </div>
+            </div>
+
+            <ul className="space-y-2 text-xs text-slate-200 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+              <li className="flex items-start gap-2">
+                <Users className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>Xóa toàn bộ thí sinh đang có trong phòng và đưa phòng về trạng thái chờ.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Trash2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>Gỡ và reset bộ đề thi đang nạp trên phòng thi (không xóa dữ liệu gốc trong Kho Đề).</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <KeyRound className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+                <span>Vô hiệu hóa toàn bộ đường dẫn web con cũ (Thí sinh, MC, Bảng điểm, Overlay, Khán giả) và cấp bộ link mới.</span>
+              </li>
+            </ul>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={resettingAll}
+                onClick={() => setShowResetAllModal(false)}
+                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition-all cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={resettingAll}
+                onClick={handleConfirmResetAll}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-black rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-lg shadow-red-600/20"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${resettingAll ? 'animate-spin' : ''}`} />
+                {resettingAll ? 'Đang reset...' : 'Xác nhận Reset'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOP-RIGHT FIFO NOTIFICATION TOAST STACK */}
+      <NotificationToastStack
+        toasts={toasts}
+        onDismiss={handleDismissToast}
+        onHover={handleHoverToast}
       />
 
     </div>

@@ -227,6 +227,38 @@ export function setupSocketHandlers(io: Server) {
       syncStateToRoom();
     });
 
+    socket.on(SocketEvent.ADMIN_RESET_ALL, () => {
+      const state = manager.getMatchState();
+      const oldMatchCode = state.matchCode;
+      ([1, 2, 3, 4] as const).forEach((pos) => {
+        const player = state.players[pos];
+        if (player && player.socketId) {
+          const playerSocket = io.sockets.sockets.get(player.socketId);
+          if (playerSocket) {
+            playerSocket.emit(SocketEvent.ERROR, { message: 'Phòng thi đã được Admin reset. Vui lòng kết nối lại bằng đường dẫn mới!' });
+            if (oldMatchCode) {
+              playerSocket.leave(`${ROOM_PREFIX}${oldMatchCode}`);
+            }
+          }
+        }
+      });
+
+      if (collectiveBuzzerTimeout) {
+        clearTimeout(collectiveBuzzerTimeout);
+        collectiveBuzzerTimeout = null;
+      }
+
+      manager.resetAllMatchState();
+      currentMatchCode = '';
+
+      io.emit(SocketEvent.STATE_SYNC, manager.getMatchState());
+      io.emit(SocketEvent.MATCH_QUESTIONS_UPDATED, {
+        matchCode: '',
+        matchQuestions: null
+      });
+      console.log('🔄 Admin performed full room & match reset.');
+    });
+
     socket.on(SocketEvent.ADMIN_UPDATE_SCORE, (data: { position: 1 | 2 | 3 | 4; score: number }) => {
       if (data && typeof data.position === 'number' && typeof data.score === 'number') {
         manager.updatePlayerScore(data.position, data.score);
@@ -249,6 +281,13 @@ export function setupSocketHandlers(io: Server) {
         state.overlayVisible = state.overlayVisible === false ? true : false;
       }
       syncStateToRoom();
+    });
+
+    socket.on(SocketEvent.ADMIN_TOGGLE_ROUND_DISPLAY, (data: { round: GameRound }) => {
+      if (data?.round) {
+        manager.toggleRoundDisplay(data.round);
+        syncStateToRoom();
+      }
     });
 
     // --- AUDIO CONTROLS (ADMIN) ---
@@ -323,61 +362,9 @@ export function setupSocketHandlers(io: Server) {
     // --- 3. CORE ROUND CONTROL ---
 
     socket.on(SocketEvent.CHANGE_ROUND, (data: { round: GameRound }) => {
+      // Only switch the controller tab. Never auto-play round start music,
+      // never reset round state, never touch mediaControl or displayedRound.
       manager.changeRound(data.round);
-      if (data.round === 'KHOI_DONG') {
-        manager.playSound('Warm-up_Start');
-      } else if (
-        data.round !== 'DAU_TRI' &&
-        data.round !== 'VCNV' &&
-        data.round !== 'TANG_TOC' &&
-        data.round !== 'VE_DICH' &&
-        data.round !== 'CH_PHU' &&
-        data.round !== 'MA_TRAN_KEP' &&
-        data.round !== 'JEOPARDY' &&
-        data.round !== 'CHINH_PHUC' &&
-        data.round !== 'WAITING' &&
-        data.round !== 'SUMMARY'
-      ) {
-        manager.playSound('start_round');
-      }
-      
-      // Auto custom parameters based on round transitions
-      const state = manager.getMatchState();
-      
-      // Only KHOI_DONG round auto-plays media; all other rounds must wait for Admin play trigger
-      state.mediaControl.isPlaying = (data.round === 'KHOI_DONG');
-      state.mediaControl.key = Date.now();
-
-      if (data.round === 'KHOI_DONG') {
-        state.khoi_dong.subRound = 'INDIVIDUAL';
-        state.khoi_dong.currentPlayerIndex = null;
-        state.khoi_dong.currentQuestionIndex = 0;
-      } else if (data.round === 'VCNV') {
-        state.vcnv.selectedRow = null;
-        state.vcnv.cnvBuzzedPlayer = null;
-        state.vcnv.cnvBuzzerLocked = false;
-        state.vcnv.cnvSolved = false;
-        manager.playSound('Obstacle_Start');
-      } else if (data.round === 'TANG_TOC') {
-        state.tang_toc.currentQuestionIndex = -1;
-        state.tang_toc.answers = [];
-        state.tang_toc.showAnswers = false;
-        manager.playSound('Acceleration_Start');
-      } else if (data.round === 'VE_DICH') {
-        state.ve_dich.currentPlayerIndex = null;
-        manager.playSound('Finish_Start');
-      } else if (data.round === 'CH_PHU') {
-        state.cau_hoi_phu.currentQuestionIndex = 0;
-        state.cau_hoi_phu.buzzedPlayer = null;
-        state.cau_hoi_phu.foulPlayers = [];
-        state.cau_hoi_phu.incorrectPlayers = [];
-        // Question Phu buzzer is open by default
-        manager.openBuzzer();
-        manager.playSound('Additional_Start');
-      } else if (data.round === 'MA_TRAN_KEP') {
-        manager.playSound('Gridlocked_Start');
-      }
-      
       syncStateToRoom();
     });
 
@@ -405,7 +392,11 @@ export function setupSocketHandlers(io: Server) {
         }
         checkAndPlayKhoiDongQuestionSound(manager);
       } else if (state.currentRound === 'TANG_TOC') {
-        if (state.tang_toc.currentQuestionIndex < 3) {
+        const mq = manager.getMatchQuestions();
+        const ttTotal = state.tang_toc.mode === 'IMPROVED'
+          ? (mq?.tang_toc?.cai_tien_cau_hoi?.length || 0)
+          : (mq?.tang_toc?.cau_hoi?.length || 0);
+        if (ttTotal > 0 && state.tang_toc.currentQuestionIndex < ttTotal - 1) {
           state.tang_toc.currentQuestionIndex++;
           state.tang_toc.answers = [];
           state.tang_toc.showAnswers = false;
@@ -1160,6 +1151,17 @@ export function setupSocketHandlers(io: Server) {
     socket.on(SocketEvent.VCNV_SET_SO_HANG_NGANG, (data: { soHN: 4 | 8 }) => {
       manager.setVcnvSoHangNgang(data.soHN);
       syncStateToRoom();
+    });
+
+    socket.on(SocketEvent.VCNV_SET_OBSTACLE, (data: { index: number }) => {
+      const ok = manager.selectVcnvObstacle(Number(data?.index ?? 0));
+      if (ok) {
+        io.emit(SocketEvent.MATCH_QUESTIONS_UPDATED, {
+          matchCode: manager.getMatchState().matchCode,
+          matchQuestions: manager.getMatchQuestions()
+        });
+        syncStateToRoom();
+      }
     });
 
     // --- TANG TOC SPECIFIC CONTROLS ---

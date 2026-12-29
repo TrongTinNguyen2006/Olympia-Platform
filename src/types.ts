@@ -20,7 +20,7 @@ export interface KhoiDongQuestion {
 }
 
 export interface ObstacleRow {
-  id: number; // 1-5 (4 rows + 1 central)
+  id: number; // 1-5 (4 rows + 1 central) or 1-8 (8 rows)
   cau_hoi: string;
   dap_an: string; // Auto uppercase on submission
   so_ky_tu: number;
@@ -28,6 +28,7 @@ export interface ObstacleRow {
 }
 
 export interface VuotChuongNgaiVat {
+  id?: string; // Unique CNV ID (e.g. CNV_1, CNV_2)
   tu_khoa_chinh: string;
   anh_goc_url: string; // Main background image (segmented into 1-4 corners + 1 center or 8 grid pieces)
   so_hang_ngang?: 4 | 8; // Number of horizontal rows (4 or 8)
@@ -35,7 +36,7 @@ export interface VuotChuongNgaiVat {
 }
 
 export interface TangTocQuestion {
-  id: number; // 1-4
+  id: string | number; // Unique question ID (e.g. TT_1, TT_2 or numeric)
   noi_dung: string;
   dap_an_dung: string;
   media?: MediaAttachment;
@@ -52,7 +53,7 @@ export interface TangTocCaiTienHint {
 }
 
 export interface TangTocCaiTienQuestion {
-  id: number; // 1-4
+  id: string | number; // Unique question ID (e.g. TTCT_1, TTCT_2 or numeric)
   loai_cau_hoi: 3 | 4; // 3 hints (30s) or 4 hints (40s)
   noi_dung: string;
   dap_an_dung: string;
@@ -223,9 +224,10 @@ export interface MatchDbModel {
     cau_hoi: KhoiDongQuestion[]; // 36 questions
   };
   vuot_chuong_ngai_vat: VuotChuongNgaiVat;
+  vcnv_list?: VuotChuongNgaiVat[]; // Multiple CNVs supported
   tang_toc: {
-    cau_hoi: TangTocQuestion[]; // 4 questions (Traditional)
-    cai_tien_cau_hoi?: TangTocCaiTienQuestion[]; // 4 questions (Improved)
+    cau_hoi: TangTocQuestion[]; // Unlimited questions (Traditional)
+    cai_tien_cau_hoi?: TangTocCaiTienQuestion[]; // Unlimited questions (Improved)
   };
   ve_dich: {
     cau_hoi: VeDichQuestion[]; // 24 questions (12 of 20pts, 12 of 30pts)
@@ -364,6 +366,7 @@ export interface VcnvState {
   cnvBuzzedPlayers?: { position: 1 | 2 | 3 | 4; timestamp: number }[];
   cnvBlockedPlayers?: number[];
   soHangNgang?: 4 | 8;
+  selectedCnvIndex?: number; // Active CNV index in vcnv_list
   scoringMode?: 'TRADITIONAL' | 'IMPROVED';
   redCells?: { [rowId: number]: number[] }; // Map of row ID to list of zero-based character indices highlighted red
   isLast15sRunning?: boolean;
@@ -685,6 +688,7 @@ export interface MatchState {
 
   // Stream overlay visibility toggle
   overlayVisible?: boolean;
+  displayedRound?: GameRound | null;
 
   // Match event log tracking (scores, buzzers, answers, grading)
   logs?: GameLogEntry[];
@@ -707,10 +711,12 @@ export enum SocketEvent {
   // Authentication & Session setup
   ADMIN_AUTH = 'admin:auth',
   ADMIN_LOAD_MATCH = 'admin:load_match',
+  ADMIN_RESET_ALL = 'admin:reset_all',
   ADMIN_KICK_PLAYER = 'admin:kick_player',
   ADMIN_UPDATE_SCORE = 'admin:update_score',
   ADMIN_UPDATE_TOURNAMENT_NAME = 'admin:update_tournament_name',
   ADMIN_TOGGLE_OVERLAY = 'admin:toggle_overlay',
+  ADMIN_TOGGLE_ROUND_DISPLAY = 'admin:toggle_round_display',
   PLAYER_JOIN = 'player:join',
   PLAYER_JOIN_SUCCESS = 'player:join_success',
 
@@ -749,6 +755,7 @@ export enum SocketEvent {
   VCNV_START_15S = 'admin:vcnv_start_15s',
   VCNV_SET_SCORING_MODE = 'admin:vcnv_set_scoring_mode',
   VCNV_SET_SO_HANG_NGANG = 'admin:vcnv_set_so_hang_ngang',
+  VCNV_SET_OBSTACLE = 'admin:vcnv_set_obstacle',
   PLAYER_BUZZ_CNV = 'player:buzz_cnv',
 
   // Tang toc specific

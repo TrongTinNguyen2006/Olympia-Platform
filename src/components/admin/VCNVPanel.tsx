@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MatchState, SocketEvent } from '../../types.js';
-import { AlertTriangle, HelpCircle, Check, Play, Eye, Award, Image as ImageIcon, Volume2, Square, X, Settings2, Grid } from 'lucide-react';
+import { getNormalizedVcnvList } from '../../utils/questionImport.js';
+import { AlertTriangle, HelpCircle, Check, Play, Eye, Award, Image as ImageIcon, Volume2, Square, X, Settings2, Grid, Bell } from 'lucide-react';
 import HelpTip from './HelpTip.js';
 
 interface VCNVPanelProps {
@@ -19,8 +20,11 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
   const is8Rows = soHangNgang === 8;
   const scoringMode = vcnv.scoringMode || 'TRADITIONAL';
 
-  const templateRowsCount = matchQuestions?.vuot_chuong_ngai_vat?.hang_ngang?.length || 0;
-  const templateSoHN = matchQuestions?.vuot_chuong_ngai_vat?.so_hang_ngang;
+  const vcnvList = getNormalizedVcnvList(matchQuestions);
+  const selectedCnvIndex = Math.max(0, Math.min(vcnv.selectedCnvIndex ?? 0, Math.max(0, vcnvList.length - 1)));
+  const activeCnv = vcnvList[selectedCnvIndex] || matchQuestions?.vuot_chuong_ngai_vat;
+  const templateRowsCount = activeCnv?.hang_ngang?.length || 0;
+  const templateSoHN = activeCnv?.so_hang_ngang;
   const isTemplate4HN = (templateSoHN === 4) || (templateRowsCount > 0 && templateRowsCount <= 4);
 
   // Modal for Red Cells table
@@ -120,7 +124,29 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-sm font-bold text-teal-300">Vượt Chướng Ngại Vật (VCNV 2.0)</h2>
-            <HelpTip content="Admin quản lý chọn hàng ngang, mở hình ảnh chướng ngại vật, lật đáp án hàng ngang và chốt thí sinh trả lời Chướng ngại vật chính." />
+            <HelpTip content="Admin quản lý chọn chướng ngại vật, chọn hàng ngang, mở hình ảnh, lật đáp án và chốt thí sinh trả lời Chướng ngại vật chính." />
+
+            {/* Multi-CNV Dropdown Selector */}
+            {vcnvList.length > 0 && (
+              <div className="flex items-center gap-1.5 bg-slate-950 px-2 py-1 rounded-lg border border-indigo-500/40">
+                <span className="text-[10px] font-bold text-indigo-300">Chọn CNV:</span>
+                <select
+                  value={selectedCnvIndex}
+                  onChange={(e) => {
+                    adminCommand(SocketEvent.VCNV_SET_OBSTACLE, { index: Number(e.target.value) });
+                    setGradedPlayers({ 1: false, 2: false, 3: false, 4: false });
+                    setObstacleWinner('');
+                  }}
+                  className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] font-bold text-white focus:outline-none focus:border-teal-400 max-w-[240px]"
+                >
+                  {vcnvList.map((cnv, idx) => (
+                    <option key={idx} value={idx}>
+                      [{cnv.id || `CNV_${idx + 1}`}] {cnv.tu_khoa_chinh || '(Chưa đặt từ khóa)'} ({cnv.so_hang_ngang === 8 || cnv.hang_ngang?.length === 8 ? '8 HN' : '4 HN'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             
             {/* Format row count switcher */}
             <div className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">
@@ -561,21 +587,21 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                         key={bp.position}
                         className={`p-3.5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 transition-all ${
                           isActive
-                            ? 'bg-red-500/10 border-red-500/80 shadow-md animate-pulse'
+                            ? 'bg-amber-400/20 border-2 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.3)] animate-pulse'
                             : 'bg-slate-950/60 border-slate-850 opacity-70'
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <span className={`w-5 h-5 rounded font-bold text-xs flex items-center justify-center ${
-                            isActive ? 'bg-red-500 text-white' : 'bg-slate-800 text-slate-400'
+                          <span className={`w-7 h-7 rounded-lg font-black text-xs flex items-center justify-center ${
+                            isActive ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
                           }`}>
-                            {index + 1}
+                            {isActive ? <Bell className="w-4 h-4 fill-current" /> : index + 1}
                           </span>
                           <div>
-                            <strong className="text-sm text-white">
+                            <strong className={`text-sm ${isActive ? 'text-amber-200 font-black' : 'text-white'}`}>
                               {player?.name || `Bàn số ${bp.position}`} (Bàn {bp.position})
                             </strong>
-                            {isActive && <span className="ml-2 text-[10px] bg-red-500/20 text-red-400 font-extrabold uppercase px-1.5 py-0.5 rounded">Đang xét duyệt</span>}
+                            {isActive && <span className="ml-2 text-[10px] bg-amber-400 text-slate-950 font-black uppercase px-1.5 py-0.5 rounded">#{index + 1} Đang xét</span>}
                           </div>
                         </div>
 

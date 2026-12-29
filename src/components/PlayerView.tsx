@@ -16,6 +16,7 @@ import BorderTimer from './BorderTimer.js';
 import ShootoutScoreDots, { ImprovedScoreDots } from './ShootoutScoreDots.js';
 import { RoundLogoRenderer } from './common/RoundLogoAssets.js';
 import { safeFetchJson } from '../utils/api.js';
+import { resolveDisplayedRound } from '../utils/roundDisplay.js';
 
 function getObstacleClassification(text: string) {
   const cleanText = text.replace(/\s/g, '');
@@ -583,11 +584,12 @@ export default function PlayerView() {
     const finalAns = textAnswer.trim().toUpperCase();
     if (!finalAns) return; // Guard: Never wipe out answer on accidental empty submit!
     
-    if (matchState?.currentRound === 'VCNV') {
+    const activeDisplayedRound = resolveDisplayedRound(matchState);
+    if (activeDisplayedRound === 'VCNV') {
       submitAnswer(finalAns, position);
       setIsSubmitted(true);
       setVcnvLastAnswer(finalAns);
-    } else if (matchState?.currentRound === 'TANG_TOC') {
+    } else if (activeDisplayedRound === 'TANG_TOC') {
       submitAnswer(finalAns, position);
       setIsSubmitted(true);
       setTangTocLastAnswer(finalAns);
@@ -636,11 +638,11 @@ export default function PlayerView() {
     setIsSubmitted(false);
     setVcnvLastAnswer('');
     setTangTocLastAnswer('');
-    if (matchState?.currentRound !== 'VCNV') {
+    if (resolveDisplayedRound(matchState) !== 'VCNV') {
       setHasBuzzedCNV(false);
       localStorage.removeItem('hasBuzzedCNV');
     }
-  }, [matchState?.currentRound, matchState?.tang_toc?.currentQuestionIndex, matchState?.vcnv?.selectedRow]);
+  }, [matchState?.displayedRound, matchState?.tang_toc?.currentQuestionIndex, matchState?.vcnv?.selectedRow]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -756,7 +758,7 @@ export default function PlayerView() {
   }
 
   // Once authenticated & connected:
-  const round: GameRound = matchState?.currentRound || 'WAITING';
+  const round: GameRound = resolveDisplayedRound(matchState);
 
   const buzzerState = matchState?.buzzerState || 'LOCKED';
   const isTimerRunning = matchState?.isTimerRunning || false;
@@ -942,7 +944,7 @@ export default function PlayerView() {
             <div className="bg-slate-950 px-4 py-1.5 rounded-lg border border-slate-800/80 flex flex-col items-center">
               <span className="text-[9px] text-slate-400 uppercase tracking-widest leading-none font-bold">Điểm số</span>
               <span className="text-xl font-bold font-mono text-emerald-400 mt-0.5">
-                {matchState?.currentRound === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
+                {round === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
                   ? (matchState?.jeopardy?.separateScores?.[position] ?? 0)
                   : (myPlayer?.score ?? 0)}
               </span>
@@ -1386,8 +1388,7 @@ export default function PlayerView() {
                   <div className="text-center space-y-1 relative">
                     {vd?.practiceTimer?.isRunning && (
                       <div className="mb-2 inline-flex items-center gap-2 bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold px-3 py-1 rounded-full animate-pulse">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>CHẾ ĐỘ THỰC HÀNH ({vd.practiceTimer.timerType === 'MAIN' ? 'THI CHÍNH' : 'TRANH CHUÔNG'}): {vd.practiceTimer.secondsLeft}s</span>
+                        <span>CHẾ ĐỘ THỰC HÀNH ({vd.practiceTimer.timerType === 'MAIN' ? 'THI CHÍNH' : 'TRANH CHUÔNG'})</span>
                       </div>
                     )}
                     <br />
@@ -1879,7 +1880,7 @@ export default function PlayerView() {
                     <div className="w-full bg-slate-900/90 border border-purple-500/30 rounded-2xl p-5 shadow-2xl relative overflow-hidden backdrop-blur-md">
                       <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
                         <span className="text-xs font-bold text-purple-300 tracking-wider">
-                          CÂU HỎI <strong className="text-white font-black">{currentQIndex + 1}</strong> / 4 ({caiTienQuestionItem.loai_cau_hoi} GỢI Ý)
+                          CÂU HỎI <strong className="text-white font-black">{currentQIndex + 1}</strong> / {Math.max(matchQuestions?.tang_toc?.cai_tien_cau_hoi?.length || 0, currentQIndex + 1)} ({caiTienQuestionItem.loai_cau_hoi} GỢI Ý)
                         </span>
                       </div>
                       <p className="text-base md:text-lg lg:text-xl font-bold text-white leading-relaxed text-center px-2">
@@ -2007,7 +2008,7 @@ export default function PlayerView() {
                   {/* Top: Centered Question Text Spanning Full Width */}
                   <div className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-5 text-center shadow-inner relative overflow-hidden">
                     <div className="absolute top-0 left-0 bg-indigo-500 text-white font-black text-[9px] px-3 py-0.5 rounded-br uppercase tracking-wider">
-                      CÂU HỎI {currentQIndex + 1} / 4
+                      CÂU HỎI {currentQIndex + 1} / {Math.max(matchQuestions?.tang_toc?.cau_hoi?.length || 0, currentQIndex + 1)}
                     </div>
                     <p className="text-base md:text-lg lg:text-xl font-bold text-white leading-relaxed mt-4 px-2 text-center w-full">
                       {questionItem?.noi_dung || '(Quan sát hình ảnh/video bên dưới và gõ đáp án)'}
@@ -2331,7 +2332,7 @@ export default function PlayerView() {
                     </div>
                     
                     <span className={`text-sm font-bold font-mono ${scoreColorClass}`}>
-                      {matchState?.currentRound === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
+                      {round === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE'
                         ? (matchState?.jeopardy?.separateScores?.[pos as unknown as number] ?? 0)
                         : (playerObj?.score ?? 0)}
                     </span>
@@ -2429,7 +2430,7 @@ export default function PlayerView() {
 
       {/* Contestant Answers Reveal Popup Modal */}
       <AnimatePresence>
-        {matchState?.currentRound === 'VCNV' && matchState?.vcnv?.selectedRow && (() => {
+        {round === 'VCNV' && matchState?.vcnv?.selectedRow && (() => {
           const rowObj = matchState.vcnv.rows[matchState.vcnv.selectedRow];
           if (!rowObj || !rowObj.showAnswers) return null;
           

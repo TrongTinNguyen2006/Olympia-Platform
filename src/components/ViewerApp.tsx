@@ -20,6 +20,7 @@ import UniversalMediaPlayer from './UniversalMediaPlayer.js';
 import { safeFetchJson } from '../utils/api.js';
 import { RoundLogoRenderer } from './common/RoundLogoAssets.js';
 import RoundTitleScreen from './common/RoundTitleScreen.js';
+import { resolveDisplayedRound } from '../utils/roundDisplay.js';
 
 const getRoundDetails = (round: string, customTournamentName?: string) => {
   switch (round) {
@@ -227,7 +228,7 @@ export default function ViewerApp() {
     );
   }
 
-  const currentRound = matchState.currentRound;
+  const currentRound = resolveDisplayedRound(matchState);
   const customSetting = matchState?.roundCustomSettings?.[currentRound];
   const customRoundLogo = customSetting?.customLogoUrl || customSetting?.logoUrl;
   const roundDetails = getRoundDetails(currentRound, matchState?.tournamentName);
@@ -287,8 +288,10 @@ export default function ViewerApp() {
   const playersArray = Object.keys(matchState.players).map(Number).map(p => ({ pos: p, ...matchState.players[p] }));
   const maxScore = Math.max(...playersArray.map(p => p.score ?? 0));
 
+  const isTangTocSidebar = currentRound === 'TANG_TOC' && !isShowingRoundTitle();
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 md:p-6 overflow-hidden relative">
+    <div className={`min-h-screen ${isTangTocSidebar ? 'lg:h-screen' : ''} bg-slate-950 text-slate-100 flex flex-col justify-between p-4 md:p-6 overflow-hidden relative`}>
       {/* Background aesthetics */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(16,24,48,0.4),transparent_70%)]" />
       <div className="absolute inset-0 bg-[linear-gradient(rgba(18,24,38,0.25)_1px,transparent_1px),linear-gradient(90deg,rgba(18,24,38,0.25)_1px,transparent_1px)] bg-[size:24px_24px] opacity-10" />
@@ -319,7 +322,7 @@ export default function ViewerApp() {
 
       {/* TOP BROADCAST BAR - only show when round is actively in gameplay */}
       {!isShowingRoundTitle() && currentRound !== 'WAITING' && (
-        <header className="w-full max-w-[1600px] mx-auto z-10 flex items-center justify-between px-3 py-1 mb-1">
+        <header className="w-full max-w-[1600px] mx-auto z-10 flex items-center justify-between px-3 py-1 mb-1 shrink-0">
           <div className="flex items-center gap-2">
             <span className="text-xs font-black tracking-widest text-slate-400 uppercase bg-slate-900/80 border border-slate-800 px-3.5 py-1 rounded-full shadow-sm">
               {matchState?.tournamentName || 'ĐƯỜNG LÊN ĐỈNH OLYMPIA'}
@@ -328,174 +331,261 @@ export default function ViewerApp() {
         </header>
       )}
 
-      {/* CENTER STAGE VIEWPORT (16:9 REDESIGNED MAIN BOX) */}
-      <main className={`flex-1 max-w-[1600px] w-full mx-auto my-1 bg-slate-900/40 border border-slate-800/60 rounded-3xl ${currentRound === 'DAU_TRI' ? 'p-3 pt-2' : 'p-5'} shadow-2xl relative flex flex-col justify-between min-h-[600px]`}>
-        {/* Content Box - Full Height shifted to top */}
-        <div className={`flex-1 flex flex-col ${currentRound === 'DAU_TRI' ? 'justify-start' : 'justify-center'} relative z-10`}>
-          {renderViewerContent()}
-        </div>
-      </main>
+      {isTangTocSidebar ? (
+        /* TĂNG TỐC SPLIT LAYOUT: Left ~78% Stage + Right ~22% Vertical Scoreboard Column */
+        <div className="flex-1 min-h-0 max-w-[1600px] w-full mx-auto my-1 flex flex-col lg:flex-row gap-4 items-stretch z-10">
+          <main className="flex-1 min-w-0 min-h-0 bg-slate-900/40 border border-slate-800/60 rounded-3xl p-4 shadow-2xl relative flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col justify-start relative z-10">
+              {renderViewerContent()}
+            </div>
+          </main>
 
-      {/* GLOBAL SCORE POP-UP OVERLAY FOR ALL ROUNDS */}
-      <div className="fixed bottom-12 left-0 right-0 max-w-[1600px] w-full mx-auto px-4 md:px-6 pointer-events-none z-[9999] grid grid-cols-4 gap-4">
-        {([1, 2, 3, 4] as const).map((pos) => (
-          <div key={pos} className="relative flex justify-center items-center">
-            <AnimatePresence>
-              {(scoreChanges[pos] || []).map((change) => (
-                <motion.div
-                  key={change.id}
-                  initial={{ opacity: 0, y: 30, scale: 0.6 }}
-                  animate={{ opacity: 1, y: -20, scale: 1.3 }}
-                  exit={{ opacity: 0, y: -50, scale: 0.8 }}
-                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                  className={`absolute -top-12 text-4xl md:text-5xl font-black font-mono tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] select-none whitespace-nowrap z-[9999] ${
-                    change.diff > 0 ? 'text-emerald-400' : 'text-red-500'
-                  }`}
-                >
-                  {change.diff > 0 ? `+${change.diff}` : change.diff}
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        ))}
-      </div>
+          <aside className="w-full lg:w-[22%] lg:min-w-[230px] lg:max-w-[340px] shrink-0 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 z-20">
+            <div className="text-[11px] font-black uppercase tracking-widest text-slate-400 text-center pb-2 border-b border-slate-800/80 shrink-0">
+              Bảng điểm
+            </div>
+            <div className="flex-1 flex flex-col justify-center gap-3 min-h-0">
+              {([1, 2, 3, 4] as const).map((pos) => {
+                const player = matchState.players[pos];
+                const isJoined = player && player.socketId !== null;
+                const isBuzzed = matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer === pos;
+                const displayScore = player?.score ?? 0;
 
-      {/* BOTTOM CONTESTANT HUD BOARD - REDESIGNED FOOTER */}
-      {!isShowingRoundTitle() && !(currentRound === 'CH_PHU' || currentRound === 'JEOPARDY' || currentRound === 'CHINH_PHUC' || (currentRound === 'VE_DICH' && (() => {
-        const activeIdx = matchState.ve_dich?.currentPlayerIndex;
-        if (activeIdx === null || activeIdx === undefined) return false;
-        const activePos = (activeIdx + 1) as 1 | 2 | 3 | 4;
-        return matchState.ve_dich?.turns?.[activePos]?.packageConfirmed ?? false;
-      })())) && (
-        <footer className="w-full max-w-[1600px] mx-auto z-10 bg-slate-900/60 border border-slate-850 rounded-2xl p-4 shadow-2xl">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {([1, 2, 3, 4] as const).map((pos) => {
-            const player = matchState.players[pos];
-            const isJoined = player && player.socketId !== null;
-            
-            // Determine active turn or buzzer states to light up player HUD
-            const isBuzzed = matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer === pos;
-            const isDauTriBuzzed = currentRound === 'DAU_TRI' && matchState.dau_tri?.buzzedPlayer === pos;
-            const isDauTriBonusActive = currentRound === 'DAU_TRI' && matchState.dau_tri?.stage !== 'MAIN_QUESTION' && matchState.dau_tri?.activeBonusPlayerPosition === pos;
-            const vcnvBuzzerIndex = matchState.vcnv?.cnvBuzzedPlayers?.findIndex(bp => bp.position === pos) ?? -1;
-            const isVcnvBuzzed = vcnvBuzzerIndex !== -1 || matchState.vcnv?.cnvBuzzedPlayer === pos;
-            const hasVDPlayer = typeof matchState.ve_dich?.currentPlayerIndex === 'number' && matchState.ve_dich.currentPlayerIndex >= 0 && matchState.ve_dich.currentPlayerIndex <= 3;
-            const activeTurn = hasVDPlayer ? matchState.ve_dich?.turns[(matchState.ve_dich.currentPlayerIndex + 1) as 1|2|3|4] : null;
-            const isStealBuzzed = activeTurn?.claimBuzzerState === 'BUZZED' && activeTurn?.claimBuzzerPlayer === pos;
-            
-            const hasBuzzedSignal = isBuzzed || isDauTriBuzzed || isVcnvBuzzed || isStealBuzzed;
+                let boxBorderClass = 'border-slate-800';
+                let bgStyleClass = 'bg-slate-950/80';
+                let glowAnimation = {};
 
-            // Determine if active contestant (Strict check for Ve Dich so no contestant is highlighted by default)
-            const isKDActive = currentRound === 'KHOI_DONG' && matchState.khoi_dong?.isConfirmed && matchState.khoi_dong?.subRound === 'INDIVIDUAL' && (matchState.khoi_dong?.currentPlayerIndex + 1) === pos;
-            const isVDActive = currentRound === 'VE_DICH' && hasVDPlayer && (matchState.ve_dich.currentPlayerIndex + 1) === pos;
-            const isActiveContestant = isKDActive || isVDActive || isDauTriBonusActive;
+                if (isBuzzed) {
+                  boxBorderClass = 'border-amber-500 shadow-[0_0_22px_rgba(245,158,11,0.45)]';
+                  bgStyleClass = 'bg-amber-950/30';
+                  glowAnimation = { scale: [1, 1.03, 1] };
+                } else if (!isJoined) {
+                  boxBorderClass = 'border-slate-900/40 opacity-40';
+                  bgStyleClass = 'bg-slate-950/20';
+                }
 
-            // Determine if winner highlight (green color) during summary
-            const isWinner = currentRound === 'SUMMARY' && player && player.score === maxScore && maxScore > 0;
-
-            // Styles assignment
-            let boxBorderClass = 'border-slate-800';
-            let bgStyleClass = 'bg-slate-950/80';
-            let glowAnimation = {};
-
-            if (isWinner) {
-              // Green highlight for winner
-              boxBorderClass = 'border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]';
-              bgStyleClass = 'bg-emerald-950/40';
-              glowAnimation = { scale: [1, 1.02, 1] };
-            } else if (hasBuzzedSignal) {
-              // Glowing gold/red for buzzers
-              boxBorderClass = 'border-amber-500 shadow-[0_0_22px_rgba(245,158,11,0.45)]';
-              bgStyleClass = 'bg-amber-950/30';
-              glowAnimation = { scale: [1, 1.03, 1] };
-            } else if (isActiveContestant) {
-              // Glow colored with round theme
-              if (currentRound === 'KHOI_DONG') {
-                boxBorderClass = 'border-emerald-500/70 shadow-[0_0_15px_rgba(16,185,129,0.25)]';
-                bgStyleClass = 'bg-emerald-950/10';
-              } else if (currentRound === 'VE_DICH') {
-                boxBorderClass = 'border-red-500/70 shadow-[0_0_15px_rgba(239,68,68,0.25)]';
-                bgStyleClass = 'bg-red-950/10';
-              }
-              glowAnimation = { y: [0, -2, 0] };
-            } else if (!isJoined) {
-              boxBorderClass = 'border-slate-900/40 opacity-35';
-              bgStyleClass = 'bg-slate-950/20';
-            }
-
-            return (
-              <motion.div
-                key={pos}
-                animate={glowAnimation}
-                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                className={`p-4 rounded-xl border flex items-center justify-between transition-all relative overflow-hidden ${boxBorderClass} ${bgStyleClass}`}
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <span className={`w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center shrink-0 border transition-colors ${
-                    isWinner
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                      : hasBuzzedSignal
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'
-                      : isActiveContestant
-                      ? currentRound === 'KHOI_DONG'
-                        ? 'bg-emerald-600 text-white border-emerald-500'
-                        : 'bg-red-600 text-white border-red-500'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
-                  }`}>
-                    {pos}
-                  </span>
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="text-sm font-black text-white truncate leading-none">
-                        {(() => {
-                          const rawName = player?.name || `Trống (Bàn ${pos})`;
-                          const isKD = currentRound === 'KHOI_DONG';
-                          const kd = matchState.khoi_dong;
-                          const mode = kd?.subRound === 'INDIVIDUAL' 
-                            ? (kd?.individualScoringMode || 'TRADITIONAL') 
-                            : (kd?.collectiveScoringMode || 'TRADITIONAL');
-                          if (isKD && mode !== 'TRADITIONAL') {
-                            const wrongCount = kd?.wrongCounts?.[pos] ?? 0;
-                            return `${rawName} | ${wrongCount}`;
-                          }
-                          return rawName;
-                        })()}
-                      </h4>
-                      {isWinner && (
-                        <span className="text-[9px] bg-yellow-500/20 text-yellow-400 font-extrabold px-1 rounded-full uppercase">🏆 Quán Quân</span>
-                      )}
+                return (
+                  <motion.div
+                    key={pos}
+                    animate={glowAnimation}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    className={`flex-1 min-h-[78px] p-3.5 rounded-xl border flex flex-col justify-between gap-2 transition-all relative ${boxBorderClass} ${bgStyleClass}`}
+                  >
+                    {/* Per-card score change popup */}
+                    <div className="absolute -left-2 top-1/2 -translate-y-1/2 -translate-x-full pointer-events-none z-[9999]">
+                      <AnimatePresence>
+                        {(scoreChanges[pos] || []).map((change) => (
+                          <motion.div
+                            key={change.id}
+                            initial={{ opacity: 0, x: 16, scale: 0.7 }}
+                            animate={{ opacity: 1, x: -6, scale: 1.2 }}
+                            exit={{ opacity: 0, y: -24, scale: 0.85 }}
+                            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                            className={`text-3xl font-black font-mono tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] select-none whitespace-nowrap ${
+                              change.diff > 0 ? 'text-emerald-400' : 'text-red-500'
+                            }`}
+                          >
+                            {change.diff > 0 ? `+${change.diff}` : change.diff}
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
                     </div>
-                  </div>
-                </div>
 
-                <div className="text-right flex flex-col justify-center items-end relative min-w-[70px]">
-                  {(() => {
-                    const isJeopardySeparate = matchState?.currentRound === 'JEOPARDY' && matchState?.jeopardy?.scoringMode === 'SEPARATE';
-                    const displayScore = isJeopardySeparate
-                      ? (matchState.jeopardy?.separateScores?.[pos as unknown as number] ?? 0)
-                      : (player?.score ?? 0);
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-7 h-7 rounded-lg font-black text-xs flex items-center justify-center shrink-0 border transition-colors ${
+                        isBuzzed
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}>
+                        {pos}
+                      </span>
+                      <h4 className="text-sm lg:text-base font-black text-white truncate leading-tight">
+                        {player?.name || `Trống (Bàn ${pos})`}
+                      </h4>
+                    </div>
 
-                    return (
-                      <strong className={`text-2xl font-black leading-none font-mono tracking-tight ${
-                        isWinner 
-                          ? 'text-yellow-400' 
-                          : hasBuzzedSignal 
-                          ? 'text-amber-400' 
-                          : isActiveContestant 
-                          ? 'text-rose-400' 
-                          : 'text-emerald-400'
+                    <div className="text-right mt-auto">
+                      <strong className={`text-3xl lg:text-4xl font-black leading-none font-mono tracking-tight ${
+                        isBuzzed ? 'text-amber-400' : 'text-emerald-400'
                       }`}>
                         <CountUpScore score={displayScore} />
                       </strong>
-                    );
-                  })()}
-                </div>
-              </motion.div>
-            );
-          })}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </aside>
         </div>
-      </footer>
+      ) : (
+        <>
+          {/* CENTER STAGE VIEWPORT (16:9 REDESIGNED MAIN BOX) */}
+          <main className={`flex-1 max-w-[1600px] w-full mx-auto my-1 bg-slate-900/40 border border-slate-800/60 rounded-3xl ${currentRound === 'DAU_TRI' ? 'p-3 pt-2' : 'p-5'} shadow-2xl relative flex flex-col justify-between min-h-[600px]`}>
+            {/* Content Box - Full Height shifted to top */}
+            <div className={`flex-1 flex flex-col ${currentRound === 'DAU_TRI' ? 'justify-start' : 'justify-center'} relative z-10`}>
+              {renderViewerContent()}
+            </div>
+          </main>
+
+          {/* GLOBAL SCORE POP-UP OVERLAY FOR ALL ROUNDS */}
+          <div className="fixed bottom-12 left-0 right-0 max-w-[1600px] w-full mx-auto px-4 md:px-6 pointer-events-none z-[9999] grid grid-cols-4 gap-4">
+            {([1, 2, 3, 4] as const).map((pos) => (
+              <div key={pos} className="relative flex justify-center items-center">
+                <AnimatePresence>
+                  {(scoreChanges[pos] || []).map((change) => (
+                    <motion.div
+                      key={change.id}
+                      initial={{ opacity: 0, y: 30, scale: 0.6 }}
+                      animate={{ opacity: 1, y: -20, scale: 1.3 }}
+                      exit={{ opacity: 0, y: -50, scale: 0.8 }}
+                      transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                      className={`absolute -top-12 text-4xl md:text-5xl font-black font-mono tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] select-none whitespace-nowrap z-[9999] ${
+                        change.diff > 0 ? 'text-emerald-400' : 'text-red-500'
+                      }`}
+                    >
+                      {change.diff > 0 ? `+${change.diff}` : change.diff}
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            ))}
+          </div>
+
+          {/* BOTTOM CONTESTANT HUD BOARD - REDESIGNED FOOTER */}
+          {!isShowingRoundTitle() && !(currentRound === 'CH_PHU' || currentRound === 'JEOPARDY' || currentRound === 'CHINH_PHUC' || (currentRound === 'VE_DICH' && (() => {
+            const activeIdx = matchState.ve_dich?.currentPlayerIndex;
+            if (activeIdx === null || activeIdx === undefined) return false;
+            const activePos = (activeIdx + 1) as 1 | 2 | 3 | 4;
+            return matchState.ve_dich?.turns?.[activePos]?.packageConfirmed ?? false;
+          })())) && (
+            <footer className="w-full max-w-[1600px] mx-auto z-10 bg-slate-900/60 border border-slate-850 rounded-2xl p-4 shadow-2xl">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                {([1, 2, 3, 4] as const).map((pos) => {
+                const player = matchState.players[pos];
+                const isJoined = player && player.socketId !== null;
+                
+                // Determine active turn or buzzer states to light up player HUD
+                const isBuzzed = matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer === pos;
+                const isDauTriBuzzed = currentRound === 'DAU_TRI' && matchState.dau_tri?.buzzedPlayer === pos;
+                const isDauTriBonusActive = currentRound === 'DAU_TRI' && matchState.dau_tri?.stage !== 'MAIN_QUESTION' && matchState.dau_tri?.activeBonusPlayerPosition === pos;
+                const vcnvBuzzerIndex = matchState.vcnv?.cnvBuzzedPlayers?.findIndex(bp => bp.position === pos) ?? -1;
+                const isVcnvBuzzed = vcnvBuzzerIndex !== -1 || matchState.vcnv?.cnvBuzzedPlayer === pos;
+                const hasVDPlayer = typeof matchState.ve_dich?.currentPlayerIndex === 'number' && matchState.ve_dich.currentPlayerIndex >= 0 && matchState.ve_dich.currentPlayerIndex <= 3;
+                const activeTurn = hasVDPlayer ? matchState.ve_dich?.turns[(matchState.ve_dich.currentPlayerIndex + 1) as 1|2|3|4] : null;
+                const isStealBuzzed = activeTurn?.claimBuzzerState === 'BUZZED' && activeTurn?.claimBuzzerPlayer === pos;
+                
+                const hasBuzzedSignal = isBuzzed || isDauTriBuzzed || isVcnvBuzzed || isStealBuzzed;
+
+                // Determine if active contestant (Strict check for Ve Dich so no contestant is highlighted by default)
+                const isKDActive = currentRound === 'KHOI_DONG' && matchState.khoi_dong?.isConfirmed && matchState.khoi_dong?.subRound === 'INDIVIDUAL' && (matchState.khoi_dong?.currentPlayerIndex + 1) === pos;
+                const isVDActive = currentRound === 'VE_DICH' && hasVDPlayer && (matchState.ve_dich.currentPlayerIndex + 1) === pos;
+                const isActiveContestant = isKDActive || isVDActive || isDauTriBonusActive;
+
+                // Determine if winner highlight (green color) during summary
+                const isWinner = currentRound === 'SUMMARY' && player && player.score === maxScore && maxScore > 0;
+
+                // Styles assignment
+                let boxBorderClass = 'border-slate-800';
+                let bgStyleClass = 'bg-slate-950/80';
+                let glowAnimation = {};
+
+                if (isWinner) {
+                  // Green highlight for winner
+                  boxBorderClass = 'border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]';
+                  bgStyleClass = 'bg-emerald-950/40';
+                  glowAnimation = { scale: [1, 1.02, 1] };
+                } else if (hasBuzzedSignal) {
+                  // Glowing gold/red for buzzers
+                  boxBorderClass = 'border-amber-500 shadow-[0_0_22px_rgba(245,158,11,0.45)]';
+                  bgStyleClass = 'bg-amber-950/30';
+                  glowAnimation = { scale: [1, 1.03, 1] };
+                } else if (isActiveContestant) {
+                  // Glow colored with round theme
+                  if (currentRound === 'KHOI_DONG') {
+                    boxBorderClass = 'border-emerald-500/70 shadow-[0_0_15px_rgba(16,185,129,0.25)]';
+                    bgStyleClass = 'bg-emerald-950/10';
+                  } else if (currentRound === 'VE_DICH') {
+                    boxBorderClass = 'border-red-500/70 shadow-[0_0_15px_rgba(239,68,68,0.25)]';
+                    bgStyleClass = 'bg-red-950/10';
+                  }
+                  glowAnimation = { y: [0, -2, 0] };
+                } else if (!isJoined) {
+                  boxBorderClass = 'border-slate-900/40 opacity-35';
+                  bgStyleClass = 'bg-slate-950/20';
+                }
+
+                return (
+                  <motion.div
+                    key={pos}
+                    animate={glowAnimation}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    className={`p-4 rounded-xl border flex items-center justify-between transition-all relative overflow-hidden ${boxBorderClass} ${bgStyleClass}`}
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className={`w-8 h-8 rounded-lg font-black text-sm flex items-center justify-center shrink-0 border transition-colors ${
+                        isWinner
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : hasBuzzedSignal
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'
+                          : isActiveContestant
+                          ? currentRound === 'KHOI_DONG'
+                            ? 'bg-emerald-600 text-white border-emerald-500'
+                            : 'bg-red-600 text-white border-red-500'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}>
+                        {pos}
+                      </span>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h4 className="text-sm font-black text-white truncate leading-none">
+                            {(() => {
+                              const rawName = player?.name || `Trống (Bàn ${pos})`;
+                              const isKD = currentRound === 'KHOI_DONG';
+                              const kd = matchState.khoi_dong;
+                              const mode = kd?.subRound === 'INDIVIDUAL' 
+                                ? (kd?.individualScoringMode || 'TRADITIONAL') 
+                                : (kd?.collectiveScoringMode || 'TRADITIONAL');
+                              if (isKD && mode !== 'TRADITIONAL') {
+                                const wrongCount = kd?.wrongCounts?.[pos] ?? 0;
+                                return `${rawName} | ${wrongCount}`;
+                              }
+                              return rawName;
+                            })()}
+                          </h4>
+                          {isWinner && (
+                            <span className="text-[9px] bg-yellow-500/20 text-yellow-400 font-extrabold px-1 rounded-full uppercase">🏆 Quán Quân</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right flex flex-col justify-center items-end relative min-w-[70px]">
+                      {(() => {
+                        const displayScore = player?.score ?? 0;
+
+                        return (
+                          <strong className={`text-2xl font-black leading-none font-mono tracking-tight ${
+                            isWinner 
+                              ? 'text-yellow-400' 
+                              : hasBuzzedSignal 
+                              ? 'text-amber-400' 
+                              : isActiveContestant 
+                              ? 'text-rose-400' 
+                              : 'text-emerald-400'
+                          }`}>
+                            <CountUpScore score={displayScore} />
+                          </strong>
+                        );
+                      })()}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </footer>
+          )}
+        </>
       )}
 
       {/* EXTERNAL MEDIA FULL SCREEN OVERLAY FOR VIEWER */}

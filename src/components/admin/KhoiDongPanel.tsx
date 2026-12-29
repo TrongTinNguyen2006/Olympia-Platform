@@ -1,6 +1,6 @@
 import React from 'react';
 import { MatchState, SocketEvent } from '../../types.js';
-import { Play, Check, X, RefreshCw, ChevronLeft, ChevronRight, Square, Music } from 'lucide-react';
+import { Play, Check, X, RefreshCw, ChevronLeft, ChevronRight, Square, Music, Bell } from 'lucide-react';
 import HelpTip from './HelpTip.js';
 
 interface KhoiDongPanelProps {
@@ -746,13 +746,20 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                       <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
                         <div className="flex items-center justify-between text-xs text-slate-300">
                           <span className="font-semibold text-amber-300">
-                            {subRound === 'INDIVIDUAL' 
-                              ? (currentPlayerIndex !== null 
-                                  ? `Thí sinh ${currentPlayerIndex + 1} đang trả lời` 
-                                  : 'Chưa chọn thí sinh')
-                              : matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer
-                              ? `Thí sinh ${matchState.buzzedPlayer} bấm chuông`
-                              : 'Chờ tín hiệu bấm chuông'}
+                            {subRound === 'INDIVIDUAL' ? (
+                              currentPlayerIndex !== null ? (
+                                `${matchState.players[(currentPlayerIndex + 1) as 1 | 2 | 3 | 4]?.name || `Bàn ${currentPlayerIndex + 1}`} đang trả lời`
+                              ) : (
+                                'Chưa chọn thí sinh'
+                              )
+                            ) : matchState.buzzerState === 'BUZZED' && matchState.buzzedPlayer ? (
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-black border border-yellow-200 shadow-lg shadow-amber-500/30 animate-pulse">
+                                <Bell className="w-3.5 h-3.5 fill-current" />
+                                <span>{matchState.players[matchState.buzzedPlayer as 1 | 2 | 3 | 4]?.name || `Bàn ${matchState.buzzedPlayer}`} bấm chuông</span>
+                              </span>
+                            ) : (
+                              'Chờ tín hiệu bấm chuông'
+                            )}
                           </span>
                           <span className="font-bold text-teal-300 text-[11px]">
                             Đã trả lời: {khoiDong.countAnswered ?? 0}

@@ -240,24 +240,6 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
   if (isOverlay) {
     return (
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[80vw] p-4 space-y-2.5 bg-slate-950/95 rounded-3xl border border-blue-900/80 backdrop-blur-md shadow-2xl z-50">
-        {/* BANNER: THÍ SINH LỰA CHỌN CÂU HỎI X ĐIỂM NGAY TRÊN THANH ĐIỂM */}
-        <AnimatePresence>
-          {selectedCellIndex !== null && selectedCellIndex !== undefined && (
-            <motion.div
-              initial={{ opacity: 0, y: 8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              className={`px-4 py-2 rounded-2xl border text-sm sm:text-base font-extrabold text-center shadow-xl backdrop-blur-md transition-all ${
-                isColorActive
-                  ? `${activeColorInfo.bg100} ${activeColorInfo.border} ${activeColorInfo.text100} ring-2 ring-white/40`
-                  : 'bg-indigo-600 border-indigo-400 text-white shadow-indigo-500/20'
-              }`}
-            >
-              Thí sinh {activePlayerName} lựa chọn câu hỏi {questionPoints} điểm
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* SCORE BAR FOR OVERLAY */}
         <div className="grid grid-cols-4 gap-3">
           {displayOrder.map((pos) => {
@@ -361,17 +343,8 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
           </h2>
         </div>
 
-        <div className="flex items-center gap-2.5 bg-slate-950/80 px-4 py-1.5 rounded-2xl border border-blue-900/50 text-xs sm:text-sm">
-          <span className="text-slate-400 font-bold">Lượt thi ({cpState.roundNumber}):</span>
-          <span
-            className={`px-3 py-1 rounded-lg font-black ${
-              isColorActive
-                ? `${COLOR_MAP[activeColor]?.bg100 || 'bg-red-600'} ${COLOR_MAP[activeColor]?.text100 || 'text-white'}`
-                : 'bg-indigo-600 text-white'
-            }`}
-          >
-            {activePlayer?.name || `Bàn ${activePos}`}
-          </span>
+        <div className="flex items-center gap-2 bg-slate-950/80 px-3.5 py-1.5 rounded-2xl border border-blue-900/50 text-xs sm:text-sm font-bold text-slate-300">
+          Lượt {cpState.roundNumber}
         </div>
       </div>
 
@@ -379,16 +352,6 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch w-full">
         {/* LEFT 50%: ANNOUNCEMENT BANNER PUSHED UP + QUESTION CARD WITH PROTRUDING CLOCK TAB */}
         <div className="flex flex-col space-y-3 justify-between h-full">
-          {/* ANNOUNCEMENT LINE IN ACTIVE PLAYER'S COLOR */}
-          {selectedCellIndex !== null && selectedCellIndex !== undefined ? (
-            <div className={`p-3 rounded-2xl border text-xs sm:text-sm font-extrabold text-center shadow-lg transition-all ${activeColorInfo.bgTint} ${activeColorInfo.textCol}`}>
-              Thí sinh {activePlayerName} lựa chọn câu hỏi {questionPoints} điểm
-            </div>
-          ) : (
-            <div className="p-3 rounded-2xl border border-blue-900/40 bg-slate-950/70 text-xs sm:text-sm font-bold text-center text-slate-400">
-              Đang trong lượt thi của thí sinh {activePlayerName}
-            </div>
-          )}
 
           {/* QUESTION CARD (EXPANDED & PULLED UP WITH PROTRUDING CLOCK TAB) */}
           <div className="flex-1 flex flex-col justify-center relative pt-4">

@@ -297,12 +297,14 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-3 rounded-lg border border-slate-800">
             <div className="flex items-center gap-3">
               {matchState.buzzedPlayer ? (
-                <div className="flex items-center gap-2.5 bg-sky-500/15 px-3 py-1.5 rounded-lg border border-sky-400/40">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping" />
+                <div className="flex items-center gap-2.5 bg-amber-400/20 px-3.5 py-2 rounded-xl border-2 border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.3)] animate-pulse">
+                  <span className="w-7 h-7 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4 fill-current" />
+                  </span>
                   <div>
-                    <span className="text-[10px] text-sky-300 font-medium block">Thí sinh giành chuông:</span>
-                    <h4 className="text-sm font-bold text-sky-300">
-                      TS {matchState.buzzedPlayer}: {matchState.players[matchState.buzzedPlayer]?.name || `Vị trí ${matchState.buzzedPlayer}`}
+                    <span className="text-[10px] text-amber-300 font-black uppercase block">Giành chuông (Bàn {matchState.buzzedPlayer}):</span>
+                    <h4 className="text-sm font-black text-white">
+                      {matchState.players[matchState.buzzedPlayer]?.name || `Bàn ${matchState.buzzedPlayer}`}
                     </h4>
                   </div>
                 </div>

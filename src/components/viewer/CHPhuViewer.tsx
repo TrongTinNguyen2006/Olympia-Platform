@@ -57,12 +57,6 @@ export default function CHPhuViewer({ matchState, matchQuestions }: CHPhuViewerP
               Câu {currentIdx + 1} / {chPhu?.maxQuestions || 15} (Chạm 5đ Thắng)
             </span>
           )}
-          {ruleMode === 'SHOOTOUT' && chPhu?.currentTurnPlayer && (
-            <span className="text-amber-300 font-bold bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-lg flex items-center gap-1.5 animate-pulse">
-              <Zap className="w-3.5 h-3.5 fill-current text-amber-400" />
-              Lượt trả lời: Bàn {chPhu.currentTurnPlayer} ({matchState.players[chPhu.currentTurnPlayer as 1|2|3|4]?.name})
-            </span>
-          )}
         </div>
       </div>
 
@@ -173,17 +167,12 @@ export default function CHPhuViewer({ matchState, matchQuestions }: CHPhuViewerP
             if (isWinner) {
               cardBg = "bg-emerald-500 border-emerald-300 text-slate-950 font-black shadow-[0_0_35px_rgba(16,185,129,0.9)] scale-102 ring-2 ring-emerald-400";
               statusText = (
-                <div className="flex items-center gap-1.5 bg-slate-950 text-emerald-400 text-xs px-3 py-1 rounded-full font-black animate-bounce shadow-md">
-                  <Trophy className="w-3.5 h-3.5 fill-current" /> WINNER 🏆
+                <div className="flex items-center justify-center bg-slate-950 text-emerald-400 p-2 rounded-full animate-bounce shadow-md">
+                  <Trophy className="w-4 h-4 fill-current" />
                 </div>
               );
             } else if (isTurn) {
               cardBg = "bg-amber-500/20 border-2 border-amber-400 text-white font-black shadow-[0_0_30px_rgba(245,158,11,0.6)] scale-102 ring-2 ring-amber-400/50 animate-pulse";
-              statusText = (
-                <span className="text-[10px] bg-amber-500 text-slate-950 px-2.5 py-1 rounded-full font-black uppercase tracking-wider">
-                  🎯 LƯỢT TRẢ LỜI
-                </span>
-              );
             } else if (isBuzzed) {
               cardBg = "bg-emerald-500/25 border-2 border-emerald-400 text-white font-black shadow-[0_0_35px_rgba(16,185,129,0.85)] scale-102 ring-2 ring-emerald-400/50 animate-pulse";
             } else if (isFoul) {

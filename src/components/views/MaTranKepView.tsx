@@ -196,9 +196,6 @@ export const MaTranKepView: React.FC<MaTranKepViewProps> = ({ matchState }) => {
                   {activePlayer?.name || `Thí sinh ${activePos}`}
                 </span>
               </div>
-              <div className="text-xs font-bold text-slate-400">
-                Tiến độ: <span className="text-emerald-400">{activePlayerState?.solvedQuestionIds?.length || 0}/12 câu</span>
-              </div>
             </div>
 
             {/* Current Question Text */}
@@ -211,8 +208,8 @@ export const MaTranKepView: React.FC<MaTranKepViewProps> = ({ matchState }) => {
                 <Sparkles className="w-5 h-5 text-emerald-400" /> Thí sinh đã giải thành công tất cả 12 câu hỏi!
               </div>
             ) : activePlayerState?.isLocked ? (
-              <div className="p-3 bg-rose-500/20 text-rose-300 rounded-lg text-sm font-bold text-center border border-rose-500/40 animate-pulse flex items-center justify-center gap-2">
-                <Lock className="w-5 h-5 text-rose-400" /> Thí sinh vừa bấm bỏ qua — Đang bị khoá 5 giây
+              <div className="p-3 bg-rose-500/15 text-rose-400 rounded-lg text-sm font-bold text-center border border-rose-500/30 animate-pulse flex items-center justify-center">
+                <Lock className="w-5 h-5" />
               </div>
             ) : (
               <div className="p-2.5 bg-slate-900/90 rounded-lg border border-slate-800">

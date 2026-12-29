@@ -96,15 +96,7 @@ export const JeopardyView: React.FC<JeopardyViewProps> = ({
                   </div>
 
                   {isControl && (
-                    <span className="text-[10px] bg-blue-500/20 text-sky-300 border border-blue-400/40 px-1.5 py-0.5 rounded font-semibold flex items-center gap-1 shrink-0">
-                      <Star className="w-3 h-3 text-sky-400 fill-sky-400" />
-                    </span>
-                  )}
-
-                  {isBuzzed && (
-                    <span className="text-[10px] bg-sky-500 text-slate-950 font-bold px-1.5 py-0.5 rounded uppercase shrink-0">
-                      Chuông!
-                    </span>
+                    <Star className="w-4 h-4 text-sky-400 fill-sky-400 shrink-0" />
                   )}
                 </div>
               );
@@ -176,19 +168,15 @@ export const JeopardyView: React.FC<JeopardyViewProps> = ({
                   </div>
                 )}
 
-                {/* Buzzed Player Notification */}
-                {(matchState.buzzedPlayer || jp.buzzedPlayer) && (
+                {/* Buzzed Player Notification (personal feedback on Player device only) */}
+                {userRole === 'PLAYER' && isPlayerBuzzed && (
                   <motion.div
                     initial={{ scale: 0.95, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     className="mt-2 px-4 py-2 bg-sky-500/20 border border-sky-400/50 text-sky-200 font-bold text-sm rounded-xl flex items-center gap-2"
                   >
                     <Bell className="w-4 h-4 text-sky-400 fill-sky-400" />
-                    <span>
-                      {isPlayerBuzzed
-                        ? '🎉 BẠN ĐÃ GIÀNH CHUÔNG TRẢ LỜI!'
-                        : `THÍ SINH ${matchState.buzzedPlayer || jp.buzzedPlayer} (${matchState.players[matchState.buzzedPlayer || jp.buzzedPlayer || 1]?.name || ''}) ĐÃ GIÀNH CHUÔNG!`}
-                    </span>
+                    <span>🎉 BẠN ĐÃ GIÀNH CHUÔNG TRẢ LỜI!</span>
                   </motion.div>
                 )}
               </div>

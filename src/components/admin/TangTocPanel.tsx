@@ -65,6 +65,9 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
     adminCommand(SocketEvent.GRADE_ANSWER, { isCorrect: true, correctPositions });
   };
 
+  const questionList: any[] = mode === 'IMPROVED'
+    ? (matchQuestions?.tang_toc?.cai_tien_cau_hoi || [])
+    : (matchQuestions?.tang_toc?.cau_hoi || []);
   const currentCaiTienQ = matchQuestions?.tang_toc?.cai_tien_cau_hoi?.[currentQuestionIndex];
   const buzzedPos = matchState.buzzedPlayer || tangToc.buzzedPlayer;
   const buzzedPlayerObj = buzzedPos ? matchState.players[buzzedPos] : null;
@@ -74,8 +77,8 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
       {/* HEADER SECTION */}
       <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-1.5">
-          <h2 className="text-sm font-bold text-teal-300">Tăng Tốc</h2>
-          <HelpTip content="Điều khiển 4 câu hỏi Tăng tốc, đếm ngược thời gian và chấm điểm theo thời gian gửi (Truyền thống) hoặc thứ tự bấm chuông (Cải tiến)." />
+          <h2 className="text-sm font-bold text-teal-300">Tăng Tốc ({questionList.length} câu)</h2>
+          <HelpTip content="Điều khiển câu hỏi Tăng tốc (không giới hạn số lượng), đếm ngược thời gian và chấm điểm theo thời gian gửi (Truyền thống) hoặc thứ tự bấm chuông (Cải tiến)." />
         </div>
 
         {/* MODE SWITCHER */}
@@ -141,23 +144,56 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                 Reset câu hỏi
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[0, 1, 2, 3].map((idx) => {
-                const isSelected = currentQuestionIndex === idx;
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => adminCommand(SocketEvent.TANG_TOC_SET_QUESTION, { questionIndex: idx })}
-                    className={`py-2 px-1 text-xs font-black rounded-lg border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-teal-500 text-slate-950 border-teal-400 shadow-md shadow-teal-500/10'
-                        : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-400'
-                    }`}
-                  >
-                    Câu {idx + 1}
-                  </button>
-                );
-              })}
+            <div className="space-y-2">
+              <select
+                value={currentQuestionIndex >= 0 ? currentQuestionIndex : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '') {
+                    handleResetQuestion();
+                  } else {
+                    adminCommand(SocketEvent.TANG_TOC_SET_QUESTION, { questionIndex: Number(val) });
+                    setCorrectPlayers({ 1: false, 2: false, 3: false, 4: false });
+                  }
+                }}
+                className="w-full bg-slate-950 border border-slate-700 focus:border-teal-400 rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-none cursor-pointer"
+              >
+                <option value="">-- Chọn câu hỏi Tăng Tốc ({questionList.length} câu) --</option>
+                {questionList.map((q: any, idx: number) => {
+                  const rawText = (q?.noi_dung || '').trim();
+                  const preview = rawText.length > 42 ? `${rawText.slice(0, 42)}...` : (rawText || '(Chưa nhập nội dung)');
+                  const qIdLabel = (q?.id !== undefined && q?.id !== null && String(q.id).trim() !== '')
+                    ? String(q.id).trim()
+                    : `${mode === 'IMPROVED' ? 'TTCT' : 'TT'}_${idx + 1}`;
+                  const meta = mode === 'IMPROVED'
+                    ? `${q?.loai_cau_hoi === 4 ? '4 GY' : '3 GY'}`
+                    : `${q?.thoi_gian || 30}s`;
+                  return (
+                    <option key={`${qIdLabel}-${idx}`} value={idx}>
+                      [{qIdLabel}] ({meta}) {preview}
+                    </option>
+                  );
+                })}
+              </select>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={currentQuestionIndex <= 0}
+                  onClick={handlePrevQuestion}
+                  className="py-1.5 px-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Câu trước
+                </button>
+                <button
+                  type="button"
+                  disabled={questionList.length === 0 || currentQuestionIndex >= questionList.length - 1}
+                  onClick={handleNextQuestion}
+                  className="py-1.5 px-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  Câu tiếp <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -166,7 +202,9 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Chỉ số câu hỏi Tăng Tốc:</span>
                 <strong className="text-sm text-white mt-0.5 block">
-                  {currentQuestionIndex >= 0 ? `Câu số ${currentQuestionIndex + 1}` : 'Chưa chọn câu hỏi'}
+                  {currentQuestionIndex >= 0
+                    ? `Câu số ${currentQuestionIndex + 1} / ${Math.max(questionList.length, currentQuestionIndex + 1)}`
+                    : 'Chưa chọn câu hỏi'}
                 </strong>
               </div>
             </div>
@@ -397,13 +435,18 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
 
               {/* Buzzed Player Card */}
               {buzzedPos ? (
-                <div className="p-4 bg-amber-500/10 border-2 border-amber-500/50 rounded-2xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-amber-400 block">Thí Sinh Bấm Chuông Nhanh Nhất:</span>
-                      <strong className="text-lg text-white block font-black">
-                        Bàn {buzzedPos} - {buzzedPlayerObj?.name || `Bàn số ${buzzedPos}`}
-                      </strong>
+                <div className="p-4 bg-amber-400/20 border-2 border-amber-400 rounded-2xl space-y-3 shadow-[0_0_24px_rgba(251,191,36,0.3)]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 animate-pulse shadow-md">
+                        <Bell className="w-5 h-5 fill-current" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase text-amber-300 block">Bấm chuông nhanh nhất (Bàn {buzzedPos}):</span>
+                        <strong className="text-lg text-white block font-black truncate">
+                          {buzzedPlayerObj?.name || `Bàn số ${buzzedPos}`}
+                        </strong>
+                      </div>
                     </div>
                     <div className="text-right">
                       <span className="text-xs font-bold text-amber-300 block">

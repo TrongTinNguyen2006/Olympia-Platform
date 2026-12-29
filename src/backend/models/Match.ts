@@ -17,7 +17,7 @@ const KhoiDongQuestionSchema = new Schema({
 });
 
 const ObstacleRowSchema = new Schema({
-  id: { type: Number, required: true, min: 1, max: 5 },
+  id: { type: Number, required: true, min: 1, max: 8 },
   cau_hoi: { type: String, required: true },
   dap_an: { type: String, required: true },
   so_ky_tu: { type: Number, required: true },
@@ -25,18 +25,36 @@ const ObstacleRowSchema = new Schema({
 }, { _id: false });
 
 const VuotChuongNgaiVatSchema = new Schema({
+  id: { type: String },
   tu_khoa_chinh: { type: String, required: true },
   anh_goc_url: { type: String, required: true },
+  so_hang_ngang: { type: Number, enum: [4, 8], default: 4 },
   hang_ngang: { type: [ObstacleRowSchema], required: true }
 }, { _id: false });
 
 const TangTocQuestionSchema = new Schema({
-  id: { type: Number, required: true, min: 1, max: 4 },
+  id: { type: Schema.Types.Mixed, required: true },
   noi_dung: { type: String, required: true },
   dap_an_dung: { type: String, required: true },
   media: { type: MediaAttachmentSchema },
+  media_dap_an: { type: MediaAttachmentSchema },
   anh_dap_an_url: { type: String },
-  thoi_gian: { type: Number, enum: [20, 30], required: true }
+  chu_thich: { type: String },
+  thoi_gian: { type: Number, enum: [10, 20, 30, 40], required: true }
+}, { _id: false });
+
+const TangTocCaiTienHintSchema = new Schema({
+  stt: { type: Number, required: true, min: 1 },
+  noi_dung: { type: String, default: '' },
+  media: { type: MediaAttachmentSchema }
+}, { _id: false });
+
+const TangTocCaiTienQuestionSchema = new Schema({
+  id: { type: Schema.Types.Mixed, required: true },
+  loai_cau_hoi: { type: Number, enum: [3, 4], default: 3 },
+  noi_dung: { type: String, default: '' },
+  dap_an_dung: { type: String, default: '' },
+  goi_y: { type: [TangTocCaiTienHintSchema], default: [] }
 }, { _id: false });
 
 const VeDichQuestionSchema = new Schema({
@@ -127,8 +145,10 @@ const MatchSchema = new Schema<IMatch>({
     cau_hoi: { type: [KhoiDongQuestionSchema], required: true }
   },
   vuot_chuong_ngai_vat: { type: VuotChuongNgaiVatSchema, required: true },
+  vcnv_list: { type: [VuotChuongNgaiVatSchema], default: undefined },
   tang_toc: {
-    cau_hoi: { type: [TangTocQuestionSchema], required: true }
+    cau_hoi: { type: [TangTocQuestionSchema], required: true },
+    cai_tien_cau_hoi: { type: [TangTocCaiTienQuestionSchema], default: undefined }
   },
   ve_dich: {
     cau_hoi: { type: [VeDichQuestionSchema], required: true }

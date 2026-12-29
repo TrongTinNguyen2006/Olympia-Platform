@@ -310,6 +310,10 @@ export default function App() {
         currentUser={currentUser}
         sessionToken={sessionToken}
         roleTokens={roleTokens}
+        onUpdateRoleTokens={(tokens) => {
+          setRoleTokens(tokens);
+          localStorage.setItem('olympia_role_tokens', JSON.stringify(tokens));
+        }}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onOpenSuperAdmin={() => setViewMode('SUPER_ADMIN')}
         onLogout={handleLogout}
