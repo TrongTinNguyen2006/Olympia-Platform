@@ -401,7 +401,8 @@ export function createDefaultChinhPhucState(): ChinhPhucState {
     hardCount: 8,
     autoHideSymbolsAfter10s: true,
     symbolsHidden: false,
-    symbolsCountdownSecondsLeft: 0
+    symbolsCountdownSecondsLeft: 0,
+    showMiniBoard: false
   };
 }
 
@@ -621,6 +622,7 @@ export class GameManager {
         foulUnlockTime: {},
         is5sTimerRunning: false,
         timer5sSeconds: 5,
+        showMiniBoard: false,
       },
 
       ma_tran_kep: createDefaultMaTranKepState(),
@@ -2688,6 +2690,7 @@ export class GameManager {
     if (!clue) return;
 
     this.state.jeopardy.selectedClue = { categoryIndex, clueIndex };
+    this.state.jeopardy.highlightedCategoryIndex = null;
     this.state.jeopardy.clueStage = 'READING';
     this.state.jeopardy.buzzedPlayer = null;
     this.state.buzzedPlayer = null;
@@ -2942,6 +2945,11 @@ export class GameManager {
     this.state.jeopardy.controlPlayer = pos;
   }
 
+  public jeopardyToggleMiniBoard(show?: boolean): void {
+    if (!this.state.jeopardy) return;
+    this.state.jeopardy.showMiniBoard = show !== undefined ? Boolean(show) : !this.state.jeopardy.showMiniBoard;
+  }
+
   public jeopardyResetGame(): void {
     if (!this.state.jeopardy) return;
     if (this.categoryHighlightTimeout) {
@@ -2992,6 +3000,7 @@ export class GameManager {
       foulUnlockTime: {},
       is5sTimerRunning: false,
       timer5sSeconds: 5,
+      showMiniBoard: false,
     };
     this.playSound('Jeopardy_Finish');
   }
@@ -3639,8 +3648,15 @@ export class GameManager {
     this.state.chinh_phuc.questionState = 'IDLE';
     this.state.chinh_phuc.selectedCellIndex = null;
     this.state.chinh_phuc.selectedQuestion = null;
+    this.state.chinh_phuc.showMiniBoard = false;
     this.playSound('Brainiest_End');
     console.log('🏁 Chinh Phuc Round Ended');
+    if (this.onStateChange) this.onStateChange();
+  }
+
+  public toggleChinhPhucMiniBoard(show?: boolean): void {
+    if (!this.state.chinh_phuc) return;
+    this.state.chinh_phuc.showMiniBoard = show !== undefined ? Boolean(show) : !this.state.chinh_phuc.showMiniBoard;
     if (this.onStateChange) this.onStateChange();
   }
 

@@ -374,18 +374,8 @@ export function useSoundEngine(matchState: MatchState | null, socket?: Socket | 
     }
   }, [getAudioInstance, matchState?.audioConfig]);
 
-  // Effect: Stop all active sounds and background beds when transitioning between rounds
-  const prevRoundRef = useRef<string | undefined>(matchState?.currentRound);
-  useEffect(() => {
-    if (
-      prevRoundRef.current !== undefined &&
-      matchState?.currentRound &&
-      prevRoundRef.current !== matchState?.currentRound
-    ) {
-      stopAllLocalAudios(true);
-    }
-    prevRoundRef.current = matchState?.currentRound;
-  }, [matchState?.currentRound, stopAllLocalAudios]);
+  // Switching rounds (including WAITING and SUMMARY) intentionally keeps all
+  // currently playing sounds running until they finish naturally or are stopped manually.
 
   // Effect: Listen for real-time audio event broadcast from socket / state
   useEffect(() => {

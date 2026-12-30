@@ -29,48 +29,62 @@ export const MaTranKepMCView: React.FC<MaTranKepMCViewProps> = ({ matchState }) 
     return `${mins}:${rem.toString().padStart(2, '0')}`;
   };
 
+  const isActiveOrDone = status === 'RUNNING' || status === 'FINISHED';
+  const maxReachedIdx = status === 'FINISHED'
+    ? questions.length - 1
+    : Math.max(
+        -1,
+        ...[1, 2, 3, 4].map((pos) => mtk?.playerStates?.[pos]?.currentQuestionIndex ?? -1)
+      );
+  const visibleQuestions = isActiveOrDone
+    ? questions.filter((_: any, idx: number) => idx <= maxReachedIdx)
+    : [];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6 flex flex-col gap-6">
+    <div className="h-screen max-h-screen overflow-hidden bg-slate-950 text-white p-3 flex flex-col gap-3">
       {/* MC Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-indigo-600/20 text-indigo-400 rounded-xl border border-indigo-500/30">
-            <Award className="w-7 h-7" />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-              GIAO DIỆN MC — MA TRẬN KÉP
-              <span className={`px-2.5 py-0.5 text-xs font-bold rounded-full uppercase border ${
-                status === 'RUNNING' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 animate-pulse' :
-                status === 'READY' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' :
-                'bg-slate-800 text-slate-400 border-slate-700'
-              }`}>
-                {status === 'RUNNING' ? 'ĐANG THI' : status === 'READY' ? 'SẴN SÀNG' : 'CHỜ'}
-              </span>
-            </h1>
-            <p className="text-xs text-slate-400">Theo dõi tiến trình giải câu hỏi và bảng đáp án của 4 thí sinh</p>
-          </div>
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-900 border border-slate-800 rounded-xl">
+        <div className="flex items-center gap-2.5">
+          <Award className="w-5 h-5 text-indigo-400 shrink-0" />
+          <h1 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
+            MC / Ma trận kép
+          </h1>
+          <span className={`px-2 py-0.5 text-[11px] font-bold rounded border ${
+            status === 'RUNNING' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35' :
+            status === 'READY' ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' :
+            status === 'FINISHED' ? 'bg-sky-500/15 text-sky-300 border-sky-500/35' :
+            'bg-slate-800 text-slate-400 border-slate-700'
+          }`}>
+            {status === 'RUNNING' ? 'Đang thi' : status === 'READY' ? 'Sẵn sàng' : status === 'FINISHED' ? 'Kết thúc' : 'Chờ'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-3 bg-slate-900 px-5 py-2.5 rounded-xl border border-slate-700 font-mono">
-          <Clock className="w-6 h-6 text-amber-400" />
-          <span className="text-3xl font-black text-amber-400">{formatTimer(timerLeft)}</span>
+        <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800 font-mono tabular-nums">
+          <Clock className="w-4 h-4 text-amber-400" />
+          <span className="text-xl font-black text-amber-400">{formatTimer(timerLeft)}</span>
         </div>
       </div>
 
-      {/* Split Main View: 1/2 Left (Contestants Status & Active Questions) vs 1/2 Right (12 Questions Reference) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+      {!isActiveOrDone ? (
+        <div className="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-xl flex flex-col items-center justify-center text-center p-6 gap-2">
+          <h2 className="text-3xl lg:text-5xl font-black uppercase tracking-wider text-indigo-300">
+            Ma trận kép
+          </h2>
+          <p className="text-sm text-slate-400">Chờ bắt đầu vòng thi để hiển thị câu hỏi.</p>
+        </div>
+      ) : (
+      /* Split Main View: 1/2 Left (Contestants Status & Active Questions) vs 1/2 Right (Revealed Questions Reference) */
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 flex-1 min-h-0 overflow-hidden">
         
-        {/* LEFT 1/2: Status of 4 Candidates (Passed questions, Correct answers, Current question, Selected options) */}
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between bg-slate-900 border border-slate-800 p-3 rounded-xl">
-            <h2 className="text-sm font-black text-indigo-400 uppercase tracking-wider flex items-center gap-2">
-              <User className="w-4 h-4" /> TRẠNG THÁI & THÔNG TIN THI CỦA 4 THÍ SINH
+        {/* LEFT 1/2: Status of 4 Candidates */}
+        <div className="flex flex-col gap-2.5 min-h-0 overflow-hidden">
+          <div className="shrink-0 flex items-center justify-between bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl">
+            <h2 className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+              <User className="w-4 h-4" /> 4 thí sinh
             </h2>
-            <span className="text-xs font-semibold text-slate-400">Cập nhật trực tiếp</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
             {[1, 2, 3, 4].map(pos => {
               const p = matchState.players[pos];
               const pState = mtk?.playerStates?.[pos];
@@ -163,36 +177,41 @@ export const MaTranKepMCView: React.FC<MaTranKepMCViewProps> = ({ matchState }) 
           </div>
         </div>
 
-        {/* RIGHT 1/2: MC Master Question Bank Reference Table (1/2 width) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 shadow-xl flex flex-col h-full">
-          <h2 className="text-sm font-bold text-indigo-300 mb-3 flex items-center gap-2 border-b border-slate-800 pb-2">
-            <HelpCircle className="w-5 h-5 text-indigo-400" /> BẢNG 12 CÂU HỎI VÀ ĐÁP ÁN DÀNH CHO MC
+        {/* RIGHT 1/2: Revealed Questions Reference Table */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col min-h-0 overflow-hidden">
+          <h2 className="shrink-0 text-xs font-bold text-indigo-300 mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="flex items-center gap-1.5">
+              <HelpCircle className="w-4 h-4 text-indigo-400" /> Câu hỏi đã mở
+            </span>
+            <span className="font-mono text-slate-400 tabular-nums">
+              {visibleQuestions.length}/{questions.length}
+            </span>
           </h2>
 
-          <div className="overflow-y-auto max-h-[calc(100vh-220px)] rounded-xl border border-slate-800 bg-slate-950">
+          <div className="flex-1 min-h-0 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400 font-bold uppercase z-10">
+              <thead className="sticky top-0 bg-slate-900 border-b border-slate-800 text-slate-400 font-bold z-10">
                 <tr>
-                  <th className="p-2.5 w-10 text-center">STT</th>
-                  <th className="p-2.5">Nội dung câu hỏi</th>
-                  <th className="p-2.5 text-emerald-400 w-28">Đáp án 1</th>
-                  <th className="p-2.5 text-emerald-400 w-28">Đáp án 2</th>
+                  <th className="p-2 w-10 text-center">STT</th>
+                  <th className="p-2">Câu hỏi</th>
+                  <th className="p-2 text-emerald-400 w-24">Đáp án 1</th>
+                  <th className="p-2 text-emerald-400 w-24">Đáp án 2</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {questions.length === 0 ? (
+                {visibleQuestions.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="p-4 text-center text-slate-500 italic">
-                      Chưa nạp dữ liệu câu hỏi Ma Trận Kép.
+                    <td colSpan={4} className="p-4 text-center text-slate-500">
+                      Chưa có câu hỏi nào được mở.
                     </td>
                   </tr>
                 ) : (
-                  questions.map((q: any, idx: number) => (
+                  visibleQuestions.map((q: any, idx: number) => (
                     <tr key={q.id || idx} className="hover:bg-slate-800/50 transition-colors">
-                      <td className="p-2.5 text-center font-black text-indigo-400">{idx + 1}</td>
-                      <td className="p-2.5 font-medium text-slate-200 leading-snug">{q.noi_dung}</td>
-                      <td className="p-2.5 font-bold text-emerald-400">{q.dap_an_1}</td>
-                      <td className="p-2.5 font-bold text-emerald-400">{q.dap_an_2}</td>
+                      <td className="p-2 text-center font-black text-indigo-400 tabular-nums">{idx + 1}</td>
+                      <td className="p-2 font-medium text-slate-200 leading-snug">{q.noi_dung}</td>
+                      <td className="p-2 font-bold text-emerald-400">{q.dap_an_1}</td>
+                      <td className="p-2 font-bold text-emerald-400">{q.dap_an_2}</td>
                     </tr>
                   ))
                 )}
@@ -202,6 +221,7 @@ export const MaTranKepMCView: React.FC<MaTranKepMCViewProps> = ({ matchState }) 
         </div>
 
       </div>
+      )}
     </div>
   );
 };

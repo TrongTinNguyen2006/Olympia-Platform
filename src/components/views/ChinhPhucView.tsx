@@ -5,6 +5,11 @@ import { Clock, Sparkles, Trophy } from 'lucide-react';
 import ChinhPhucGMDT from '../ChinhPhucGMDT.js';
 import { RoundLogoRenderer } from '../common/RoundLogoAssets.js';
 import RoundTitleScreen from '../common/RoundTitleScreen.js';
+import {
+  shouldShowChinhPhucMiniBoardOverlay,
+  shouldShowChinhPhucSelectionNotice,
+  formatChinhPhucSelectionNotice,
+} from '../../utils/overlayMiniBoards.js';
 
 interface ChinhPhucViewProps {
   matchState: MatchState;
@@ -90,38 +95,40 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
 
     if (isOverlay) {
       return (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[85vw] p-4 bg-slate-950/95 rounded-3xl border border-blue-900/80 backdrop-blur-md shadow-2xl z-50">
-          <div className="text-center text-xs font-black uppercase tracking-widest text-blue-400 mb-2">
-            THỨ TỰ THI ĐẤU VÒNG CHINH PHỤC
-          </div>
-          <div className="grid grid-cols-4 gap-3">
-            {slots.map((slot, idx) => {
-              const isRevealed = cpState.colorRevealedSlots?.[idx] ?? (idx < (cpState.colorRevealedCount || 0));
-              const pos = cpState.colorOrder[idx] || (idx + 1);
-              const player = matchState.players[pos as 1|2|3|4];
-              const colorInfo = COLOR_MAP[slot.color];
+        <div className="w-full h-full flex flex-col justify-end pb-2">
+          <div className="w-full p-4 bg-gradient-to-br from-[#08152e] via-[#0c1e40] to-[#050d1e] rounded-2xl border-2 border-[#26457d] shadow-2xl">
+            <div className="text-center text-sm font-black uppercase tracking-widest text-sky-300 mb-3">
+              THỨ TỰ THI ĐẤU VÒNG CHINH PHỤC
+            </div>
+            <div className="grid grid-cols-4 gap-3.5">
+              {slots.map((slot, idx) => {
+                const isRevealed = cpState.colorRevealedSlots?.[idx] ?? (idx < (cpState.colorRevealedCount || 0));
+                const pos = cpState.colorOrder[idx] || (idx + 1);
+                const player = matchState.players[pos as 1|2|3|4];
+                const colorInfo = COLOR_MAP[slot.color];
 
-              return (
-                <div
-                  key={slot.color}
-                  className={`p-3 rounded-2xl border transition-all text-center ${
-                    isRevealed
-                      ? `${colorInfo.bg100} ${colorInfo.border} ${colorInfo.text100} shadow-lg ring-2 ring-white/50`
-                      : 'bg-slate-900/80 border-slate-800 text-slate-500'
-                  }`}
-                >
-                  <div className="text-[11px] font-black uppercase tracking-wider opacity-80">{slot.turnText}</div>
-                  {isRevealed ? (
-                    <>
-                      <div className="text-xs font-black truncate mt-0.5">{player?.name || `Thí sinh ${pos}`}</div>
-                      <div className="text-[10px] font-bold font-mono opacity-90">{player?.score || 0}</div>
-                    </>
-                  ) : (
-                    <div className="text-xs font-bold py-1">???</div>
-                  )}
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={slot.color}
+                    className={`p-3.5 rounded-xl border-2 transition-all text-center ${
+                      isRevealed
+                        ? `${colorInfo.bg100} ${colorInfo.border} ${colorInfo.text100} shadow-lg`
+                        : 'bg-[#071329] border-[#1f3b6e] text-slate-400'
+                    }`}
+                  >
+                    <div className="text-xs font-black uppercase tracking-wider opacity-90">{slot.turnText}</div>
+                    {isRevealed ? (
+                      <>
+                        <div className="text-lg font-black truncate mt-0.5">{player?.name || `Thí sinh ${pos}`}</div>
+                        <div className="text-sm font-bold font-mono opacity-95">{player?.score || 0}</div>
+                      </>
+                    ) : (
+                      <div className="text-base font-bold py-1">???</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       );
@@ -235,58 +242,154 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
     : (cpState.timerTotalSeconds || 10);
 
   // ---------------------------------------------------------
-  // 1. OVERLAY LAYOUT (80% screen width at bottom)
+  // 1. OVERLAY LAYOUT (opaque blue-black gradient + mini-board + selection notice)
   // ---------------------------------------------------------
   if (isOverlay) {
-    return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[80vw] p-4 space-y-2.5 bg-slate-950/95 rounded-3xl border border-blue-900/80 backdrop-blur-md shadow-2xl z-50">
-        {/* SCORE BAR FOR OVERLAY */}
-        <div className="grid grid-cols-4 gap-3">
-          {displayOrder.map((pos) => {
-            const color = cpState.playerColors[pos];
-            const player = matchState.players[pos as 1|2|3|4];
-            const colorInfo = COLOR_MAP[color] || COLOR_MAP['RED'];
-            const isActive = pos === activePos;
+    const showMiniBoard = shouldShowChinhPhucMiniBoardOverlay(cpState);
+    const showSelectionNotice = shouldShowChinhPhucSelectionNotice(cpState);
+    const showQuestionCard =
+      selectedCellIndex !== null &&
+      selectedCellIndex !== undefined &&
+      Boolean(cpState.selectedQuestion) &&
+      cpState.questionState !== 'IDLE' &&
+      !showMiniBoard;
 
-            return (
-              <div
-                key={pos}
-                className={`px-3 py-2 rounded-2xl border transition-all flex items-center justify-between ${
-                  isColorActive
-                    ? `${colorInfo.border} ${
-                        isActive
-                          ? `${colorInfo.bg100} ${colorInfo.text100} ${colorInfo.ring}`
-                          : `${colorInfo.bg50} ${colorInfo.text50}`
-                      }`
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="truncate">
-                  <div className="text-xs font-black truncate max-w-[120px]">
-                    {player?.name || `Bàn ${pos}`}
+    const selectionNoticeText = formatChinhPhucSelectionNotice(
+      activePlayerName,
+      selectedCell?.difficulty,
+      selectedCell?.points || defaultPoints
+    );
+
+    const opaqueColorCard: Record<PlayerColor, string> = {
+      RED: 'bg-[#3b1116] border-red-400/70 text-red-100',
+      YELLOW: 'bg-[#3d2d09] border-amber-400/70 text-amber-100',
+      BLUE: 'bg-[#0f2957] border-blue-400/70 text-blue-100',
+      GREEN: 'bg-[#0b3328] border-emerald-400/70 text-emerald-100',
+    };
+
+    const opaqueActiveColorCard: Record<PlayerColor, string> = {
+      RED: 'bg-red-600 border-red-200 text-white shadow-[0_0_24px_rgba(239,68,68,0.55)]',
+      YELLOW: 'bg-amber-400 border-yellow-100 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]',
+      BLUE: 'bg-blue-600 border-blue-200 text-white shadow-[0_0_24px_rgba(59,130,246,0.55)]',
+      GREEN: 'bg-emerald-600 border-emerald-200 text-white shadow-[0_0_24px_rgba(16,185,129,0.55)]',
+    };
+
+    return (
+      <div className="w-full h-full flex flex-col justify-end pb-2 space-y-3">
+        {/* TOP ROW: MINI-BOARD (BOTTOM-LEFT LIKE MA TRẬN KÉP) + SELECTION ANNOUNCEMENT BANNER */}
+        <AnimatePresence>
+          {(showMiniBoard || showSelectionNotice) && (
+            <motion.div
+              key="cp_mini_and_notice"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="flex items-end justify-between gap-4 w-full"
+            >
+              {showMiniBoard && (
+                <div className="w-[34vw] max-w-[500px] bg-gradient-to-br from-[#08152e] via-[#0c1e40] to-[#050d1e] rounded-2xl border-2 border-teal-400/70 p-3.5 shadow-2xl space-y-2.5 shrink-0">
+                  <div className="flex items-center justify-between border-b border-[#1f3b6e] pb-1.5 px-1">
+                    <span className="text-sm font-black text-teal-300 uppercase tracking-widest font-player">
+                      CHINH PHỤC • BẢNG 6×6
+                    </span>
+                    <span className="text-xs font-bold font-mono text-teal-200 bg-[#0d2a33] px-2 py-0.5 rounded-lg border border-teal-400/40">
+                      Lượt {cpState.roundNumber}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {cpState.board.map((cell, idx) => {
+                      const isSelected = selectedCellIndex === idx;
+                      const claimedPlayer = cell.claimedByPlayer;
+                      const claimedColor = claimedPlayer && isColorActive ? cpState.playerColors[claimedPlayer] : null;
+                      const isRevealed = idx < cpState.tacticalRevealedCount || cpState.tacticalRevealedCount >= 36;
+
+                      let symbol = '';
+                      if (isRevealed && !cpState.symbolsHidden) {
+                        if (cell.difficulty === 'MEDIUM') symbol = '!';
+                        else if (cell.difficulty === 'HARD') symbol = '?';
+                      }
+
+                      return (
+                        <div
+                          key={idx}
+                          className={`relative aspect-[1.4/1] rounded-lg border-2 flex items-center justify-between px-1.5 transition-all ${
+                            isSelected
+                              ? 'bg-white border-white text-slate-950 font-black scale-105 z-10 shadow-[0_0_16px_rgba(255,255,255,0.85)]'
+                              : claimedColor
+                              ? `${COLOR_MAP[claimedColor].bg100} ${COLOR_MAP[claimedColor].border} ${COLOR_MAP[claimedColor].text100}`
+                              : isRevealed
+                              ? 'bg-[#071329] border-[#294880] text-slate-100'
+                              : 'bg-[#040a16] border-[#132340] text-slate-700'
+                          }`}
+                        >
+                          {isRevealed && (
+                            <>
+                              <span className="text-xs font-mono font-black leading-none">{cell.index}</span>
+                              {symbol && (
+                                <span className={`text-sm font-black leading-none ${
+                                  isSelected
+                                    ? 'text-slate-950'
+                                    : claimedColor
+                                    ? ''
+                                    : symbol === '?'
+                                    ? 'text-rose-400'
+                                    : 'text-amber-300'
+                                }`}>
+                                  {symbol}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-                <div className="text-sm font-black font-mono">{player?.score || 0}</div>
-              </div>
-            );
-          })}
-        </div>
+              )}
+
+              {/* Selection Announcement Banner (persists until question is revealed) */}
+              <AnimatePresence>
+                {showSelectionNotice && selectedCellIndex !== null && (
+                  <motion.div
+                    key={`cp_notice_${selectedCellIndex}`}
+                    initial={{ opacity: 0, x: 24, scale: 0.95 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: 16, scale: 0.95 }}
+                    transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                    className={`${showMiniBoard ? 'flex-1 max-w-[680px]' : 'w-full'} bg-gradient-to-br from-[#08152e] via-[#0f244d] to-[#050d1e] border-2 ${activeColorInfo.border} rounded-2xl px-6 py-4 shadow-2xl flex items-center justify-center gap-4 text-center`}
+                  >
+                    <span className={`px-3.5 py-1 rounded-xl text-sm font-black font-mono shrink-0 border ${opaqueActiveColorCard[activeColor]}`}>
+                      Ô #{selectedCellIndex + 1}
+                    </span>
+                    <span className="text-xl md:text-2xl font-black text-white tracking-wide leading-snug">
+                      {selectionNoticeText}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* QUESTION DISPLAY & TIMER IN OVERLAY */}
         <AnimatePresence>
-          {selectedCellIndex !== null && cpState.selectedQuestion && cpState.questionState !== 'IDLE' && (
+          {showQuestionCard && cpState.selectedQuestion && (
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              className="bg-slate-900 border-2 border-blue-500/60 rounded-3xl p-4 shadow-2xl space-y-2.5"
+              key={`cp_q_${selectedCellIndex}`}
+              initial={{ opacity: 0, y: 20, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.98 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="bg-gradient-to-br from-[#08152e] via-[#0c1e40] to-[#050d1e] border-2 border-[#2a4a85] rounded-2xl p-5 shadow-2xl space-y-3"
             >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-0.5 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-full text-xs font-black">
+              <div className="flex items-center justify-between border-b border-[#1f3b6e] pb-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="px-3.5 py-1 bg-[#142954] text-sky-200 border border-sky-400/60 rounded-full text-sm font-black uppercase">
                     CÂU HỎI Ô SỐ {selectedCellIndex + 1}
                   </span>
-                  <span className="text-xs text-amber-400 font-bold bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/20">
+                  <span className="text-sm text-amber-300 font-black bg-[#2a2210] px-3 py-1 rounded-lg border border-amber-400/60">
                     {cpState.selectedQuestion.muc_diem} ĐIỂM
                   </span>
                 </div>
@@ -297,7 +400,7 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.8, opacity: 0 }}
-                    className="flex items-center justify-center gap-1.5 text-amber-300 font-mono font-black text-xl bg-amber-500/20 w-20 py-1 rounded-xl border border-amber-500/40 shadow-lg shadow-amber-500/10 tabular-nums"
+                    className="flex items-center justify-center gap-1.5 text-amber-300 font-mono font-black text-2xl bg-[#2a2210] w-24 py-1 rounded-xl border-2 border-amber-400 shadow-lg tabular-nums"
                   >
                     <Clock className="w-5 h-5 text-amber-400" />
                     <span>{timerSeconds}</span>
@@ -305,14 +408,14 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
                 )}
               </div>
 
-              <div className="text-base sm:text-lg font-bold text-white text-center leading-relaxed py-1">
+              <div className="text-xl md:text-2xl font-bold text-white text-center leading-relaxed py-1">
                 {cpState.selectedQuestion.noi_dung}
               </div>
 
               {(cpState.questionState === 'ANSWERED_CORRECT' || cpState.questionState === 'ANSWERED_INCORRECT') && (
-                <div className="text-center pt-2 border-t border-slate-800">
-                  <span className="text-xs text-slate-400 font-medium">Đáp án đúng:</span>
-                  <div className="text-base font-black text-emerald-400 mt-0.5">
+                <div className="text-center pt-2.5 border-t border-[#1f3b6e]">
+                  <span className="text-xs text-slate-300 font-bold uppercase tracking-wider">Đáp án đúng:</span>
+                  <div className="text-xl font-black text-emerald-300 mt-0.5">
                     {cpState.selectedQuestion.dap_an_dung}
                   </div>
                 </div>
@@ -320,6 +423,33 @@ export default function ChinhPhucView({ matchState, isOverlay }: ChinhPhucViewPr
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* SCORE BAR FOR OVERLAY (100% opaque) */}
+        <div className="grid grid-cols-4 gap-3.5 bg-gradient-to-br from-[#08152e] via-[#0c1e40] to-[#050d1e] border-2 border-[#26457d] p-3 rounded-2xl shadow-2xl">
+          {displayOrder.map((pos) => {
+            const color = cpState.playerColors[pos] || 'RED';
+            const player = matchState.players[pos as 1|2|3|4];
+            const isActive = pos === activePos;
+
+            return (
+              <div
+                key={pos}
+                className={`px-4 py-3 rounded-xl border-2 transition-all flex items-center justify-between gap-2 ${
+                  isColorActive
+                    ? isActive
+                      ? opaqueActiveColorCard[color]
+                      : opaqueColorCard[color]
+                    : 'bg-[#071329] border-[#26457d] text-slate-200'
+                }`}
+              >
+                <div className="text-lg md:text-xl font-black truncate">
+                  {player?.name || `Bàn ${pos}`}
+                </div>
+                <div className="text-2xl md:text-[26px] font-black font-mono shrink-0">{player?.score || 0}</div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }

@@ -213,6 +213,10 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
     adminCommand(SocketEvent.CHINH_PHUC_END_ROUND);
   };
 
+  const handleToggleMiniBoard = () => {
+    adminCommand(SocketEvent.CHINH_PHUC_TOGGLE_MINI_BOARD, { show: !cpState.showMiniBoard });
+  };
+
   // GMĐT controls
   const handleSetGMDTStep = (step: any) => {
     adminCommand(SocketEvent.GMDT_SET_STEP, { step });
@@ -263,6 +267,22 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
               </span>
             )}
           </div>
+
+          {/* MINI BOARD OVERLAY TOGGLE */}
+          {cpState.isBoardShown && (
+            <button
+              onClick={handleToggleMiniBoard}
+              className={`px-4 py-2.5 font-bold text-xs rounded-xl transition-all shadow-lg flex items-center gap-1.5 cursor-pointer border active:scale-95 ${
+                cpState.showMiniBoard
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'
+                  : 'bg-slate-800 hover:bg-slate-700 text-teal-300 border-teal-500/40'
+              }`}
+              title="Hiển thị hoặc ẩn bảng nhỏ 6×6 Chinh Phục trên màn hình overlay"
+            >
+              {cpState.showMiniBoard ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{cpState.showMiniBoard ? 'Ẩn Bảng Nhỏ' : 'Hiện Bảng Nhỏ'}</span>
+            </button>
+          )}
 
           {/* FINISH ROUND BUTTON */}
           <button

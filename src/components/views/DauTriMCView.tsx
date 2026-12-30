@@ -153,8 +153,8 @@ export const DauTriMCView: React.FC<DauTriMCViewProps> = ({ state, questions }) 
           <div className="bg-slate-900 border border-indigo-900/60 rounded-2xl p-6 shadow-xl space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-400">
-                  NỘI DUNG CÂU HỎI CHÍNH (DÀNH CHO MC ĐỌC)
+                <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">
+                  Câu hỏi chính
                 </span>
               </div>
               {dauTri.isMainQuestionRevealed ? (
@@ -168,7 +168,7 @@ export const DauTriMCView: React.FC<DauTriMCViewProps> = ({ state, questions }) 
               )}
             </div>
 
-            {/* Big Question Reader Box */}
+            {/* Big Question Reader Box: MC always sees question & answer to read aloud */}
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 shadow-inner">
               <p className="text-xl text-white font-semibold leading-relaxed">
                 {currentMainQ.noi_dung}
@@ -176,14 +176,14 @@ export const DauTriMCView: React.FC<DauTriMCViewProps> = ({ state, questions }) 
 
               <div className="mt-5 pt-4 border-t border-slate-800/80 flex flex-col gap-2">
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Đáp án chính xác:</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Đáp án:</span>
                   <span className="text-lg font-black text-emerald-300 bg-emerald-950/80 px-3 py-1 rounded-lg border border-emerald-800">
                     {currentMainQ.dap_an_dung}
                   </span>
                 </div>
                 {currentMainQ.chu_thich && (
                   <div className="text-xs text-slate-400 italic mt-1">
-                    Ghi chú MC: {currentMainQ.chu_thich}
+                    {currentMainQ.chu_thich}
                   </div>
                 )}
               </div>
@@ -255,21 +255,30 @@ export const DauTriMCView: React.FC<DauTriMCViewProps> = ({ state, questions }) 
                 <div className="space-y-2.5">
                   {dauTri.activeBonusPack.cau_hoi?.slice(0, dauTri.bonusQuestionsPerPack || 3).map((bq, idx) => {
                     const isCurrent = dauTri.stage === 'BONUS_QUESTION' && dauTri.currentBonusQuestionIndex === idx;
+                    const isRevealed =
+                      dauTri.stage === 'BONUS_QUESTION' &&
+                      (idx < dauTri.currentBonusQuestionIndex ||
+                        (idx === dauTri.currentBonusQuestionIndex && Boolean(dauTri.isBonusQuestionRevealed)));
                     return (
                       <div
                         key={idx}
                         className={`p-3.5 rounded-xl border transition-all ${
-                          isCurrent 
-                            ? 'bg-slate-950 border-amber-500 ring-2 ring-amber-500/20' 
+                          isCurrent
+                            ? 'bg-slate-950 border-amber-500 ring-2 ring-amber-500/20'
                             : 'bg-slate-950/60 border-slate-800'
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-black text-amber-400">
+                          <span className="text-xs font-black text-amber-400 flex items-center gap-1.5">
                             CÂU THƯỞNG #{idx + 1} (5 ĐIỂM)
+                            {!isRevealed && (
+                              <span className="text-[10px] font-semibold text-amber-300/80">
+                                (Chưa mở)
+                              </span>
+                            )}
                           </span>
                           {isCurrent && (
-                            <span className="text-sm font-mono font-black bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded shadow-sm">
+                            <span className="text-sm font-mono font-black bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded shadow-sm tabular-nums">
                               {dauTri.bonusTimerSecondsLeft}
                             </span>
                           )}
@@ -282,21 +291,19 @@ export const DauTriMCView: React.FC<DauTriMCViewProps> = ({ state, questions }) 
                         {bq.media?.url && (
                           <div className="mt-2 text-xs bg-slate-900 border border-slate-800 rounded p-1.5 flex items-center gap-2">
                             <span className="font-bold text-amber-400">
-                              {bq.media.type === 'video' ? '🎥 Video:' : bq.media.type === 'audio' ? '🔊 Âm thanh:' : '🖼️ Ảnh:'}
+                              {bq.media.type === 'video' ? 'Video:' : bq.media.type === 'audio' ? 'Âm thanh:' : 'Ảnh:'}
                             </span>
                             <span className="truncate text-slate-400 font-mono text-[11px]">{bq.media.url}</span>
                           </div>
                         )}
 
                         <div className="mt-2 pt-2 border-t border-slate-800 flex flex-col gap-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-emerald-400">
-                              Đáp án: <span className="text-white font-black">{bq.dap_an_dung}</span>
-                            </span>
-                          </div>
+                          <span className="text-xs font-bold text-emerald-400">
+                            Đáp án: <span className="text-white font-black">{bq.dap_an_dung}</span>
+                          </span>
                           {bq.chu_thich && (
                             <div className="text-[11px] text-slate-400 italic">
-                              Giải thích: {bq.chu_thich}
+                              {bq.chu_thich}
                             </div>
                           )}
                         </div>

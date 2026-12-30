@@ -7,6 +7,7 @@ import {
   resolveDisplayedRound,
   toggleRoundDisplayState,
   isRoundInterfaceDisplayed,
+  shouldShowOverlayFullscreenBackdrop,
 } from './roundDisplay';
 
 test('VCNV media only plays when mediaControlPlaying is true, ignoring timer', () => {
@@ -72,3 +73,76 @@ test('toggleRoundDisplayState toggles ON/OFF and switches cleanly between rounds
   assert.equal(isRoundInterfaceDisplayed({ displayedRound: null }, 'VCNV'), false);
   assert.equal(isRoundInterfaceDisplayed({ displayedRound: 'WAITING' }, 'WAITING'), false);
 });
+
+test('shouldShowOverlayFullscreenBackdrop gates VCNV on showRows/timer/showAnswers', () => {
+  // Just toggled "Hiển thị giao diện" -> showRows false => no backdrop
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { isTimerRunning: false, vcnv: { showRows: false, selectedRow: null, rows: {} } },
+      'VCNV'
+    ),
+    false
+  );
+  // Pressed "Hiện hàng ngang" -> backdrop visible
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { isTimerRunning: false, vcnv: { showRows: true, selectedRow: null, rows: {} } },
+      'VCNV'
+    ),
+    true
+  );
+  // Timer running -> backdrop hides to show camera
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { isTimerRunning: true, vcnv: { showRows: true, selectedRow: 1, rows: { 1: { showAnswers: false } } } },
+      'VCNV'
+    ),
+    false
+  );
+  // Showing answers -> backdrop visible even if showRows is false or timer flag still true
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { isTimerRunning: true, vcnv: { showRows: false, selectedRow: 2, rows: { 2: { showAnswers: true } } } },
+      'VCNV'
+    ),
+    true
+  );
+});
+
+test('shouldShowOverlayFullscreenBackdrop gates Tang Toc on question selection', () => {
+  // Just toggled "Hiển thị giao diện" with no question selected => no backdrop
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { tang_toc: { currentQuestionIndex: -1 } },
+      'TANG_TOC'
+    ),
+    false
+  );
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { tang_toc: { currentQuestionIndex: null } },
+      'TANG_TOC'
+    ),
+    false
+  );
+  // Question selected (index 0+) => backdrop visible
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { tang_toc: { currentQuestionIndex: 0 } },
+      'TANG_TOC'
+    ),
+    true
+  );
+  assert.equal(
+    shouldShowOverlayFullscreenBackdrop(
+      { tang_toc: { currentQuestionIndex: 3 } },
+      'TANG_TOC'
+    ),
+    true
+  );
+  // Other rounds never use fullscreen backdrop
+  assert.equal(shouldShowOverlayFullscreenBackdrop({ isTimerRunning: false }, 'KHOI_DONG'), false);
+  assert.equal(shouldShowOverlayFullscreenBackdrop({ isTimerRunning: false }, 'VE_DICH'), false);
+  assert.equal(shouldShowOverlayFullscreenBackdrop({ isTimerRunning: false }, 'WAITING'), false);
+});
+

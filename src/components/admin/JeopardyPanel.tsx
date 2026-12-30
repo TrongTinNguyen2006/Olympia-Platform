@@ -85,6 +85,10 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
     }
   };
 
+  const handleToggleMiniBoard = () => {
+    socket?.emit(SocketEvent.JEOPARDY_TOGGLE_MINI_BOARD, { show: !jp.showMiniBoard });
+  };
+
   const activeClue = jp.selectedClue && jp.categories?.[jp.selectedClue.categoryIndex]?.clues?.[jp.selectedClue.clueIndex];
   const activeCategoryTitle = jp.selectedClue && jp.categories?.[jp.selectedClue.categoryIndex]?.title;
 
@@ -114,6 +118,19 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" /> Bảng đã hiển thị
             </span>
           )}
+
+          <button
+            onClick={handleToggleMiniBoard}
+            className={`px-3.5 py-1.5 font-bold rounded-lg shadow transition flex items-center gap-1.5 text-xs uppercase tracking-wide cursor-pointer border active:scale-95 ${
+              jp.showMiniBoard
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'
+                : 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-sky-500/40'
+            }`}
+            title="Hiển thị hoặc ẩn bảng nhỏ Jeopardy! trên màn hình overlay"
+          >
+            <Grid className="w-3.5 h-3.5" />
+            {jp.showMiniBoard ? 'Ẩn Bảng Nhỏ' : 'Hiện Bảng Nhỏ'}
+          </button>
 
           <button
             onClick={handleResetGame}

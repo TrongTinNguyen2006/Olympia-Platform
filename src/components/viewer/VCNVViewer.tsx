@@ -11,6 +11,7 @@ interface VCNVViewerProps {
   matchQuestions?: any;
   hideQuestionBox?: boolean;
   hideAnswersPopup?: boolean;
+  opaqueOverlay?: boolean;
 }
 
 function getObstacleClassification(text: string) {
@@ -49,7 +50,13 @@ function getObstacleClassification(text: string) {
   return { count, label: 'KÝ TỰ' };
 }
 
-export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox = false, hideAnswersPopup = false }: VCNVViewerProps) {
+export default function VCNVViewer({
+  matchState,
+  matchQuestions,
+  hideQuestionBox = false,
+  hideAnswersPopup = false,
+  opaqueOverlay = false,
+}: VCNVViewerProps) {
   const vcnv = matchState.vcnv;
   const isTimerRunning = matchState.isTimerRunning;
   const timerSeconds = matchState.timerSeconds;
@@ -58,7 +65,7 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
   const is8Rows = soHangNgang === 8;
 
   // Convert row lengths to letters representation
-  const renderRowCrossword = (rowId: number, length: number) => {
+  const renderRowCrossword = (rowId: number, length: number, rowIndex: number) => {
     const rowObj = vcnv.rows[rowId];
     const isSelected = vcnv.selectedRow === rowId;
     
@@ -74,29 +81,48 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
     const redCells = vcnv.redCells?.[rowId] || [];
 
     return (
-      <div className="flex gap-1 items-center justify-center flex-wrap">
+      <div className="flex gap-1 items-center justify-center flex-wrap" style={{ perspective: '600px' }}>
         {letters.map((_, idx) => {
           let letterToShow = '';
           if (showValue) {
             letterToShow = correctAnsWord[idx] || '?';
           }
           const isRed = showValue && redCells.includes(idx);
+          const entranceDelay = rowIndex * 0.06 + idx * 0.025;
 
           return (
             <motion.div
               key={idx}
-              initial={{ rotateX: 0 }}
-              animate={{ rotateX: showValue ? 360 : 0 }}
-              transition={{ duration: 0.6, delay: idx * 0.08 }}
-              className={`w-7 h-7 md:w-8 md:h-8 border text-xs md:text-sm font-black flex items-center justify-center rounded-md select-none transition-all ${
+              initial={{ opacity: 0, scale: 0.55, y: 8, rotateY: -75 }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                y: 0,
+                rotateY: 0,
+                rotateX: showValue ? 360 : 0,
+              }}
+              transition={{
+                opacity: { duration: 0.26, delay: entranceDelay, ease: 'easeOut' },
+                scale: { duration: 0.34, delay: entranceDelay, ease: [0.16, 1, 0.3, 1] },
+                y: { duration: 0.32, delay: entranceDelay, ease: [0.16, 1, 0.3, 1] },
+                rotateY: { duration: 0.38, delay: entranceDelay, ease: [0.16, 1, 0.3, 1] },
+                rotateX: { duration: 0.55, delay: showValue ? idx * 0.075 : 0, ease: [0.16, 1, 0.3, 1] },
+              }}
+              className={`${opaqueOverlay ? 'w-9 h-9 md:w-10 md:h-10 xl:w-11 xl:h-11 text-base md:text-lg' : 'w-7 h-7 md:w-8 md:h-8 text-xs md:text-sm'} border font-black flex items-center justify-center rounded-md select-none transition-colors ${
                 isRed
                   ? 'bg-gradient-to-br from-red-600 to-rose-700 border-red-400 text-white font-sans shadow-[0_0_12px_rgba(239,68,68,0.8)]'
                   : showValue
                   ? 'bg-gradient-to-br from-amber-500 to-orange-600 border-amber-400 text-slate-950 font-sans'
                   : isIncorrectRow
-                  ? 'bg-slate-900/40 border-slate-850/60 text-slate-700/30 opacity-40'
+                  ? opaqueOverlay
+                    ? 'bg-[#0b162a] border-[#182948] text-slate-600'
+                    : 'bg-slate-900/40 border-slate-850/60 text-slate-700/30 opacity-40'
                   : isSelected
-                  ? 'bg-amber-500/10 border-amber-500 text-amber-300 animate-pulse'
+                  ? opaqueOverlay
+                    ? 'bg-[#2a2210] border-amber-400 text-amber-300'
+                    : 'bg-amber-500/10 border-amber-500 text-amber-300 animate-pulse'
+                  : opaqueOverlay
+                  ? 'bg-[#061024] border-[#254074] text-slate-500'
                   : 'bg-slate-950 border-slate-800 text-slate-600'
               }`}
             >
@@ -128,22 +154,38 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col gap-6 p-2">
+    <div className={`relative w-full ${opaqueOverlay ? 'h-auto' : 'h-full'} flex flex-col gap-6 ${opaqueOverlay ? 'p-0' : 'p-2'}`}>
       {/* TOP SECTION: CROSSWORD BOARD WITH CNV FRAME (LEFT) & 16:9 IMAGE REVEAL (RIGHT) */}
       <div className="grid grid-cols-12 gap-6 items-stretch">
         {/* LEFT COLUMN: CROSSWORD BOARD */}
-        <div className="col-span-12 lg:col-span-7 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 flex flex-col justify-between">
+        <motion.div
+          initial={{ opacity: 0, x: -24, scale: 0.98 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+          className={`col-span-12 lg:col-span-7 ${
+          opaqueOverlay
+            ? 'bg-gradient-to-br from-[#08152e] via-[#0c1d3d] to-[#050d1e] border-2 border-[#26457d]'
+            : 'bg-slate-900/60 border border-slate-800/80'
+        } rounded-2xl p-5 flex flex-col justify-between`}>
           <div className="space-y-4">
             {/* BIG CLEAR CNV FRAME BOX AT THE VERY TOP */}
-            <div className="p-3 bg-gradient-to-r from-amber-500/10 via-orange-500/15 to-amber-500/10 border-2 border-amber-500/40 rounded-xl text-center shadow-lg shadow-amber-500/5">
-              <strong className="text-base md:text-lg lg:text-xl font-black text-amber-300 tracking-wide uppercase block drop-shadow-sm font-sans">
+            <motion.div
+              initial={{ opacity: 0, y: -14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.38, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+              className={`p-3.5 ${
+              opaqueOverlay
+                ? 'bg-gradient-to-r from-[#1a2238] via-[#2b2a19] to-[#1a2238] border-2 border-amber-400/70'
+                : 'bg-gradient-to-r from-amber-500/10 via-orange-500/15 to-amber-500/10 border-2 border-amber-500/40'
+            } rounded-xl text-center shadow-lg shadow-amber-500/5`}>
+              <strong className={`${opaqueOverlay ? 'text-xl md:text-2xl lg:text-[26px]' : 'text-base md:text-lg lg:text-xl'} font-black text-amber-300 tracking-wide uppercase block drop-shadow-sm font-sans`}>
                 CNV GỒM {classification.count} {classification.label}
               </strong>
-            </div>
+            </motion.div>
 
             {/* CROSSWORD ROWS */}
             <div className="space-y-3 pt-1">
-              {visibleRowIds.map((id) => {
+              {visibleRowIds.map((id, rowIndex) => {
                 const row = vcnv.rows[id];
                 const questionItem = matchQuestions?.vuot_chuong_ngai_vat?.hang_ngang?.find(
                   (h: any) => h.id === id
@@ -152,32 +194,56 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
                 const isIncorrect = row?.isAnswered && row?.isCorrect === false;
 
                 return (
-                  <div key={id} className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-lg font-black text-xs flex items-center justify-center shrink-0 border transition-all ${
+                  <motion.div
+                    key={id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.36, delay: rowIndex * 0.06, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex items-center gap-3"
+                  >
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.5 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.32, delay: rowIndex * 0.06, ease: [0.16, 1, 0.3, 1] }}
+                      className={`${opaqueOverlay ? 'w-9 h-9 md:w-10 md:h-10 text-sm md:text-base' : 'w-8 h-8 text-xs'} rounded-lg font-black flex items-center justify-center shrink-0 border transition-colors ${
                       vcnv.selectedRow === id
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
+                        ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md shadow-amber-500/20'
                         : isIncorrect
-                        ? 'bg-slate-900/60 border-slate-800 text-slate-600 opacity-40 line-through'
+                        ? opaqueOverlay
+                          ? 'bg-[#0b162a] border-[#182948] text-slate-500 line-through'
+                          : 'bg-slate-900/60 border-slate-800 text-slate-600 opacity-40 line-through'
                         : row?.isAnswered
-                        ? 'bg-amber-600/20 border-amber-700 text-amber-400'
+                        ? opaqueOverlay
+                          ? 'bg-[#2a2210] border-amber-600 text-amber-300'
+                          : 'bg-amber-600/20 border-amber-700 text-amber-400'
+                        : opaqueOverlay
+                        ? 'bg-[#071226] border-[#254074] text-slate-200'
                         : 'bg-slate-950 border-slate-900 text-slate-400'
                     }`}>
                       {id}
-                    </div>
+                    </motion.div>
                     <div className="flex-1 overflow-x-auto">
-                      {renderRowCrossword(id, length)}
+                      {renderRowCrossword(id, length, rowIndex)}
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* RIGHT COLUMN: REVEAL MAP IMAGES */}
-        <div className="col-span-12 lg:col-span-5 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 flex flex-col justify-center">
+        <motion.div
+          initial={{ opacity: 0, x: 24, scale: 0.96 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          transition={{ duration: 0.46, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className={`col-span-12 lg:col-span-5 ${
+          opaqueOverlay
+            ? 'bg-gradient-to-br from-[#08152e] via-[#0c1d3d] to-[#050d1e] border-2 border-[#26457d]'
+            : 'bg-slate-900/60 border border-slate-800/80'
+        } rounded-2xl p-5 flex flex-col justify-center`}>
           {/* Image Box */}
-          <div className={`${is8Rows ? 'aspect-[4/3]' : 'aspect-video'} w-full bg-slate-950 border border-slate-800 rounded-xl overflow-hidden relative shadow-2xl`}>
+          <div className={`${is8Rows ? 'aspect-[4/3]' : 'aspect-video'} w-full bg-[#040a18] border-2 border-[#233e70] rounded-xl overflow-hidden relative shadow-2xl`}>
             {matchQuestions?.vuot_chuong_ngai_vat?.anh_goc_url ? (
               <img
                 src={matchQuestions.vuot_chuong_ngai_vat.anh_goc_url}
@@ -296,7 +362,7 @@ export default function VCNVViewer({ matchState, matchQuestions, hideQuestionBox
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* BOTTOM SECTION: CURRENT ACTIVE QUESTION SEPARATELY BELOW IMAGE AND CROSSWORD */}

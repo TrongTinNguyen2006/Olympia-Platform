@@ -1249,7 +1249,9 @@ export function setupSocketHandlers(io: Server) {
         const hintIdx = tangToc.buzzedHintIndex ?? tangToc.currentHintIndex ?? 0;
         const points = getTangTocImprovedPoints(hintIdx, numHints as 3 | 4);
 
-        manager.updatePlayerScore(buzzedPos as 1 | 2 | 3 | 4, points);
+        const pos = buzzedPos as 1 | 2 | 3 | 4;
+        const currentScore = state.players[pos]?.score ?? 0;
+        manager.updatePlayerScore(pos, currentScore + points);
         manager.playSound('Acceleration_Right');
         manager.stopTimer();
         state.buzzerState = 'LOCKED';
@@ -1632,6 +1634,11 @@ export function setupSocketHandlers(io: Server) {
       syncStateToRoom();
     });
 
+    socket.on(SocketEvent.JEOPARDY_TOGGLE_MINI_BOARD, (data?: { show?: boolean }) => {
+      manager.jeopardyToggleMiniBoard(data?.show);
+      syncStateToRoom();
+    });
+
     // --- MA TRẬN KÉP CONTROLS ---
 
     socket.on(SocketEvent.MA_TRAN_KEP_PREPARE, () => {
@@ -1753,6 +1760,11 @@ export function setupSocketHandlers(io: Server) {
 
     socket.on(SocketEvent.CHINH_PHUC_END_ROUND, () => {
       manager.endChinhPhucRound();
+      syncStateToRoom();
+    });
+
+    socket.on(SocketEvent.CHINH_PHUC_TOGGLE_MINI_BOARD, (data?: { show?: boolean }) => {
+      manager.toggleChinhPhucMiniBoard(data?.show);
       syncStateToRoom();
     });
 

@@ -513,6 +513,7 @@ export interface JeopardyState {
   is5sTimerRunning: boolean;
   timer5sSeconds: number;
   highlightedCategoryIndex?: number | null;
+  showMiniBoard?: boolean;
 }
 
 // --- CHINH PHỤC & GIẢI MÃ ĐIỆN THOẠI (GMĐT) TYPES ---
@@ -613,6 +614,7 @@ export interface ChinhPhucState {
   autoHideSymbolsAfter10s?: boolean; // default true
   symbolsHidden?: boolean; // whether symbols (! and ?) are currently hidden
   symbolsCountdownSecondsLeft?: number;
+  showMiniBoard?: boolean;
 }
 
 export interface SummaryState {
@@ -804,6 +806,7 @@ export enum SocketEvent {
   JEOPARDY_SET_SCORING_MODE = 'admin:jeopardy_set_scoring_mode',
   JEOPARDY_RESET_GAME = 'admin:jeopardy_reset_game',
   JEOPARDY_SET_CONTROL_PLAYER = 'admin:jeopardy_set_control_player',
+  JEOPARDY_TOGGLE_MINI_BOARD = 'admin:jeopardy_toggle_mini_board',
 
   // Ma Tran Kep specific
   MA_TRAN_KEP_PREPARE = 'admin:ma_tran_kep_prepare',
@@ -833,6 +836,7 @@ export enum SocketEvent {
   CHINH_PHUC_NEXT_TURN = 'admin:chinh_phuc_next_turn',
   CHINH_PHUC_END_ROUND = 'admin:chinh_phuc_end_round',
   CHINH_PHUC_SET_TIME_MODE = 'admin:chinh_phuc_set_time_mode',
+  CHINH_PHUC_TOGGLE_MINI_BOARD = 'admin:chinh_phuc_toggle_mini_board',
 
   // GMDT (Giai ma dien thoai) specific
   GMDT_SET_STEP = 'admin:gmdt_set_step',

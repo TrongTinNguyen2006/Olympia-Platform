@@ -68,3 +68,48 @@ export function isRoundInterfaceDisplayed(
 ): boolean {
   return round !== 'WAITING' && state?.displayedRound === round;
 }
+
+/**
+ * Determine whether the Livestream Overlay should render the opaque fullscreen
+ * blue-black backdrop behind the stage.
+ * - VCNV: Hidden until "Hiện hàng ngang" (showRows) is pressed (or answers are shown);
+ *   temporarily hidden while the timer is actively running (unless answers are shown).
+ * - TANG_TOC: Hidden until a question is selected (currentQuestionIndex >= 0).
+ * - Other rounds: Always false (transparent overlay over camera).
+ */
+export function shouldShowOverlayFullscreenBackdrop(
+  matchState:
+    | {
+        isTimerRunning?: boolean;
+        vcnv?: {
+          showRows?: boolean;
+          selectedRow?: number | null;
+          rows?: Record<number, { showAnswers?: boolean } | undefined>;
+        };
+        tang_toc?: {
+          currentQuestionIndex?: number | null;
+        };
+      }
+    | null
+    | undefined,
+  round: GameRound
+): boolean {
+  if (!matchState) return false;
+
+  if (round === 'VCNV') {
+    const selectedRow = matchState.vcnv?.selectedRow;
+    const vcnvShowAnswers = Boolean(
+      selectedRow && matchState.vcnv?.rows?.[selectedRow]?.showAnswers
+    );
+    if (vcnvShowAnswers) return true;
+    return Boolean(matchState.vcnv?.showRows) && !matchState.isTimerRunning;
+  }
+
+  if (round === 'TANG_TOC') {
+    const qIdx = matchState.tang_toc?.currentQuestionIndex ?? -1;
+    return qIdx >= 0;
+  }
+
+  return false;
+}
+
