@@ -257,6 +257,7 @@ export function createEmptyVcnv(soHN: 4 | 8 = 4, id: string = 'CNV_1'): VuotChuo
     tu_khoa_chinh: '',
     anh_goc_url: 'https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800',
     so_hang_ngang: soHN,
+    o_mao_hiem: '',
     hang_ngang: rows
   };
 }
@@ -271,7 +272,8 @@ export const VCNV_SHEET_HEADERS = [
   'Đáp Án',
   'Số Ký Tự',
   'Đường Dẫn Media (URL)',
-  'Loại Media (image/audio/video)'
+  'Loại Media (image/audio/video)',
+  'Ô Mạo Hiểm'
 ];
 
 export const TANG_TOC_SHEET_HEADERS = [
@@ -321,7 +323,8 @@ export function buildVcnvSheetAoa(cnvList: VuotChuongNgaiVat[]): any[][] {
         dapAn,
         r?.so_ky_tu || dapAn.replace(/\s+/g, '').length || 0,
         r?.media?.url ?? '',
-        r?.media?.type ?? 'image'
+        r?.media?.type ?? 'image',
+        i === 0 ? (cnv.o_mao_hiem || '') : ''
       ]);
     }
   });
@@ -369,8 +372,9 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
     const colChars = findCol((h) => h.includes('so ky tu') || h.includes('ky tu'), 7);
     const colMediaUrl = findCol((h) => h.includes('media') && !h.includes('loai'), 8);
     const colMediaType = findCol((h) => h.includes('loai media') || h.includes('loai'), 9);
+    const colOmh = findCol((h) => h.includes('o mao hiem') || h === 'omh', 10);
 
-    const groups: { id: string; keyword: string; imgUrl: string; explicitSoHN: 4 | 8 | null; rows: ObstacleRow[] }[] = [];
+    const groups: { id: string; keyword: string; imgUrl: string; explicitSoHN: 4 | 8 | null; oMaoHiem: string; rows: ObstacleRow[] }[] = [];
     const groupById = new Map<string, (typeof groups)[number]>();
     let currentGroup: (typeof groups)[number] | null = null;
     let autoCounter = startIndex;
@@ -388,6 +392,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
       const rawImg = String(row[colImg] ?? '').trim();
       const rawSoHNNum = Number(row[colSoHN]);
       const explicitSoHN: 4 | 8 | null = rawSoHNNum === 8 ? 8 : (rawSoHNNum === 4 ? 4 : null);
+      const rawOmh = colOmh >= 0 && colOmh < row.length ? String(row[colOmh] ?? '').trim() : '';
 
       const rawRowIdNum = Number(row[colRowId]);
       const question = String(row[colQuestion] ?? '').trim();
@@ -397,7 +402,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
 
       // Skip rows that have neither CNV identifier/keyword nor obstacle row content
       const hasAnyRowContent = Boolean(question || dapAn || media || (rawRowIdNum > 0));
-      if (!rawId && !rawKeyword && !hasAnyRowContent) continue;
+      if (!rawId && !rawKeyword && !rawOmh && !hasAnyRowContent) continue;
 
       let targetGroup: (typeof groups)[number] | null = null;
 
@@ -407,26 +412,26 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
         const existing = groupById.get(key);
         if (existing && rawKeyword && existing.keyword && rawKeyword !== existing.keyword && rawRowIdNum === 1) {
           const uniqueId = `${rawId}_${groups.length + 1}`;
-          targetGroup = { id: uniqueId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, rows: [] };
+          targetGroup = { id: uniqueId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, oMaoHiem: rawOmh, rows: [] };
           groups.push(targetGroup);
           groupById.set(uniqueId.toUpperCase(), targetGroup);
         } else if (existing) {
           targetGroup = existing;
         } else {
-          targetGroup = { id: rawId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, rows: [] };
+          targetGroup = { id: rawId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, oMaoHiem: rawOmh, rows: [] };
           groups.push(targetGroup);
           groupById.set(key, targetGroup);
         }
       } else if (rawKeyword && (!currentGroup || (currentGroup.keyword && rawKeyword !== currentGroup.keyword && (!rawRowIdNum || rawRowIdNum === 1)))) {
         const autoId = `CNV_${autoCounter++}`;
-        targetGroup = { id: autoId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, rows: [] };
+        targetGroup = { id: autoId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, oMaoHiem: rawOmh, rows: [] };
         groups.push(targetGroup);
         groupById.set(autoId.toUpperCase(), targetGroup);
       } else {
         targetGroup = currentGroup;
         if (!targetGroup) {
           const autoId = `CNV_${autoCounter++}`;
-          targetGroup = { id: autoId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, rows: [] };
+          targetGroup = { id: autoId, keyword: rawKeyword, imgUrl: rawImg, explicitSoHN, oMaoHiem: rawOmh, rows: [] };
           groups.push(targetGroup);
           groupById.set(autoId.toUpperCase(), targetGroup);
         }
@@ -435,6 +440,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
       currentGroup = targetGroup;
       if (rawKeyword && !targetGroup.keyword) targetGroup.keyword = rawKeyword;
       if (rawImg && !targetGroup.imgUrl) targetGroup.imgUrl = rawImg;
+      if (rawOmh && !targetGroup.oMaoHiem) targetGroup.oMaoHiem = rawOmh;
       if (explicitSoHN !== null && targetGroup.explicitSoHN === null) targetGroup.explicitSoHN = explicitSoHN;
 
       const rowId = (rawRowIdNum > 0 && Number.isFinite(rawRowIdNum)) ? rawRowIdNum : (targetGroup.rows.length + 1);
@@ -464,6 +470,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
         tu_khoa_chinh: g.keyword,
         anh_goc_url: g.imgUrl || defaultImg,
         so_hang_ngang: soHN,
+        o_mao_hiem: g.oMaoHiem || '',
         hang_ngang: rows.slice(0, targetRowsCount)
       };
     });
@@ -487,16 +494,19 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
     if (!row || isRowEmpty(row)) return false;
     const col0 = normalizeHeaderText(row[0]);
     if (!col0) return false;
-    if (col0.includes('tu khoa') || col0.includes('ma cnv') || col0.includes('link anh') || col0.includes('anh nen') || col0.includes('so hn') || col0.includes('id hang ngang')) {
+    if (col0.includes('tu khoa') || col0.includes('ma cnv') || col0.includes('link anh') || col0.includes('anh nen') || col0.includes('so hn') || col0.includes('o mao hiem') || col0 === 'omh' || col0.includes('id hang ngang')) {
       return false;
     }
     const next1 = normalizeHeaderText(rawRows[idx + 1]?.[0]);
     const next2 = normalizeHeaderText(rawRows[idx + 2]?.[0]);
     const next3 = normalizeHeaderText(rawRows[idx + 3]?.[0]);
+    const next4 = normalizeHeaderText(rawRows[idx + 4]?.[0]);
     return (
       next1.includes('anh') ||
       next2.includes('so hn') ||
-      next3.includes('id hang ngang')
+      next3.includes('o mao hiem') ||
+      next3.includes('id hang ngang') ||
+      next4.includes('id hang ngang')
     );
   };
 
@@ -562,6 +572,16 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
       cursor++;
     }
 
+    // Optional Ô Mạo Hiểm (OMH) single-cell row
+    let oMaoHiem = '';
+    if (cursor < rawRows.length) {
+      const maybeOmhLbl = normalizeHeaderText(rawRows[cursor]?.[0]);
+      if (maybeOmhLbl.includes('o mao hiem') || maybeOmhLbl === 'omh') {
+        oMaoHiem = String(rawRows[cursor]?.[1] ?? '').trim();
+        cursor++;
+      }
+    }
+
     // Skip obstacle row header if present
     if (cursor < rawRows.length && normalizeHeaderText(rawRows[cursor]?.[0]).includes('id hang ngang')) {
       cursor++;
@@ -594,7 +614,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
 
     // Skip completely blank template blocks (e.g. blank block 2 copied from template)
     const hasRowContent = parsedRows.some((rr) => rr.cau_hoi !== '' || rr.dap_an !== '' || Boolean(rr.media));
-    if (!keyword && !hasRowContent && !imgUrl) {
+    if (!keyword && !hasRowContent && !imgUrl && !oMaoHiem) {
       rIdx = cursor;
       continue;
     }
@@ -616,6 +636,7 @@ export function parseVcnvSheetRows(rawRows: any[][], startIndex: number = 1): Vu
       tu_khoa_chinh: keyword,
       anh_goc_url: imgUrl || defaultImg,
       so_hang_ngang: finalSoHN,
+      o_mao_hiem: oMaoHiem,
       hang_ngang: parsedRows.slice(0, targetRowsCount)
     });
 

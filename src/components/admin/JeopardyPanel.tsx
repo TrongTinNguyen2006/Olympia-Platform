@@ -100,9 +100,6 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
           <h2 className="text-lg font-bold text-sky-400 flex items-center gap-2">
             <Grid className="w-5 h-5 text-sky-400" /> PHẦN THI PHỤ: JEOPARDY!
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Format ô chữ Jeopardy! tích hợp âm thanh & chuông giành quyền thông minh
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -155,12 +152,12 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                   : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
               }`}
             >
-              5x4 (5 chủ đề)
+              5x4
             </button>
             <button
               onClick={() => handleSetBoardSize('6x5')}
               disabled={isTemplate5x4}
-              title={isTemplate5x4 ? 'File đề thi nạp là loại 5x4 (5 chủ đề), không thể chuyển sang 6x5' : 'Chuyển sang 6x5 (6 chủ đề)'}
+              title={isTemplate5x4 ? 'File đề thi nạp là loại 5x4, không thể chuyển sang 6x5' : 'Chuyển sang 6x5'}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition border ${
                 isTemplate5x4
                   ? 'bg-slate-900/40 text-slate-600 border-slate-850 cursor-not-allowed'
@@ -169,12 +166,9 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                   : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 cursor-pointer'
               }`}
             >
-              6x5 (6 chủ đề)
+              6x5
             </button>
           </div>
-          {isTemplate5x4 && (
-            <p className="text-[10px] text-sky-400/80 mt-0.5 font-medium">* Khóa 6x5 do đề thi quy định 5x4</p>
-          )}
         </div>
 
         {/* Luật chuông */}
@@ -216,7 +210,7 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                   : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
               }`}
             >
-              Độc lập (Jeopardy Score)
+              Độc lập
             </button>
             <button
               onClick={() => handleSetScoringMode('COMBINED')}
@@ -319,7 +313,7 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                     <Bell className="w-4 h-4 fill-current" />
                   </span>
                   <div>
-                    <span className="text-[10px] text-amber-300 font-black uppercase block">Giành chuông (Bàn {matchState.buzzedPlayer}):</span>
+                    <span className="text-[10px] text-amber-300 font-black uppercase block">Giành chuông:</span>
                     <h4 className="text-sm font-black text-white">
                       {matchState.players[matchState.buzzedPlayer]?.name || `Bàn ${matchState.buzzedPlayer}`}
                     </h4>
@@ -354,14 +348,14 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                     onClick={() => handleGradeAnswer(true)}
                     className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg shadow transition text-xs flex items-center gap-1 cursor-pointer active:scale-95"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> ĐÚNG (+{activeClue.points}đ)
+                    <CheckCircle2 className="w-3.5 h-3.5" /> ĐÚNG
                   </button>
 
                   <button
                     onClick={() => handleGradeAnswer(false)}
                     className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg shadow transition text-xs flex items-center gap-1 cursor-pointer active:scale-95"
                   >
-                    <XCircle className="w-3.5 h-3.5" /> SAI (-{activeClue.points}đ)
+                    <XCircle className="w-3.5 h-3.5" /> SAI
                   </button>
                 </>
               )}
@@ -387,7 +381,7 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
       {/* JEOPARDY BOARD MATRIX */}
       <div className="space-y-2">
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-          <Grid className="w-3.5 h-3.5 text-sky-400" /> BẢNG GỢI Ý ({jp.boardSize})
+          <Grid className="w-3.5 h-3.5 text-sky-400" /> BẢNG GỢI Ý
         </h3>
 
         <div className={`grid gap-2.5 ${jp.boardSize === '6x5' ? 'grid-cols-6' : 'grid-cols-5'}`}>
@@ -409,7 +403,7 @@ export const JeopardyPanel: React.FC<JeopardyPanelProps> = ({ matchState, socket
                         ? 'bg-blue-900/80 border-blue-500/50 text-sky-100 hover:border-sky-400'
                         : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:border-sky-400/80 hover:text-sky-300'
                     }`}
-                    title={isRevealed ? 'Đã lật mở (Nhấn để highlight)' : 'Nhấn để lật mở chủ đề này'}
+                    title={isRevealed ? 'Đã lật mở' : 'Nhấn để lật mở chủ đề này'}
                   >
                     <span className={`text-[9px] font-semibold uppercase tracking-wider ${isHighlighted ? 'text-sky-200' : isRevealed ? 'text-sky-300' : 'text-slate-500'}`}>
                       Chủ đề {cIdx + 1} {!isRevealed && '🔒'}

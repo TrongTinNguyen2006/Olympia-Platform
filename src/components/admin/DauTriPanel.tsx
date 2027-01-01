@@ -130,7 +130,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-white tracking-wide">Vòng Đấu Trí (University Challenge)</h2>
+                <h2 className="text-xl font-bold text-white tracking-wide">Vòng Đấu Trí</h2>
                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider ${
                   dauTri.status === 'PLAYING' 
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 animate-pulse' 
@@ -143,15 +143,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                   {dauTri.status === 'PLAYING' ? 'Đang diễn ra' : dauTri.status === 'READY' ? 'Sẵn sàng' : dauTri.status === 'ENDED' ? 'Đã kết thúc' : 'Chờ bắt đầu'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Luật: {
-                  dauTri.endRule === 'QUESTIONS_LIMIT'
-                    ? `Giới hạn ${dauTri.maxQuestions} câu hỏi chính`
-                    : dauTri.endRule === 'TIME_LIMIT'
-                    ? `Tính giờ ${Math.round(dauTri.timeLimitSeconds / 60)} phút`
-                    : `Chạm mốc ${dauTri.targetScore || 100} điểm`
-                } • Gói thưởng: {dauTri.bonusQuestionsPerPack} câu ({dauTri.bonusQuestionsPerPack * 5} điểm max)
-              </p>
             </div>
           </div>
 
@@ -241,7 +232,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
           <div className="space-y-1">
             <h3 className="text-xl font-bold text-white tracking-wide">VÒNG THI ĐẤU TRÍ</h3>
             <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Vòng thi chưa bắt đầu. Nhấn <strong className="text-emerald-400">&ldquo;Bắt đầu Vòng thi&rdquo;</strong> ở thanh điều khiển trên để mở Câu hỏi chính #1 (10 điểm).
+              Vòng thi chưa bắt đầu. Nhấn <strong className="text-emerald-400">&ldquo;Bắt đầu Vòng thi&rdquo;</strong> ở thanh điều khiển trên để mở Câu hỏi chính #1.
             </p>
           </div>
         </div>
@@ -268,7 +259,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     </span>
                   ) : (
                     <span className="text-[11px] bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded flex items-center gap-1">
-                      <ShieldAlert className="w-3 h-3" /> Đang đọc (Ẩn với màn hình)
+                      <ShieldAlert className="w-3 h-3" /> Đang đọc
                     </span>
                   )}
                 </div>
@@ -280,7 +271,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
 
               {/* Question Text */}
               <div className="my-4 p-4 rounded-lg bg-slate-950 border border-slate-800">
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Nội dung câu hỏi (MC & Controller thấy trước):</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Nội dung câu hỏi:</p>
                 <p className="text-base text-slate-100 font-medium leading-relaxed">
                   {currentMainQ.noi_dung || `(Câu hỏi chính số ${dauTri.currentMainQuestionIndex + 1})`}
                 </p>
@@ -313,7 +304,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {isVideoOrAudio 
-                              ? (isPlaying ? '🔊 Đang phát trên màn hình thí sinh/viewer' : '⏸️ Chưa phát (bấm nút để phát)') 
+                              ? (isPlaying ? '🔊 Đang phát trên màn hình thí sinh/viewer' : '⏸️ Chưa phát') 
                               : '🖼️ Tự động hiển thị cùng câu hỏi'}
                           </div>
                         </div>
@@ -376,9 +367,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     <Eye className="w-4 h-4" />
                     <span>Hiện câu hỏi lên Màn hình Thí sinh & Khán giả</span>
                   </button>
-                  <p className="text-[11px] text-slate-400 text-center mt-1">
-                    * Lưu ý: Nếu thí sinh bấm chuông TRƯỚC KHI hiện câu hỏi và trả lời sai thì bị trừ 5 điểm (câu có media được miễn trừ).
-                  </p>
                 </div>
               )}
 
@@ -388,7 +376,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase text-amber-300 flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-amber-400" />
-                      Thí sinh {state.players[dauTri.mainQuestionAnsweredCorrectlyBy]?.name} đã trả lời ĐÚNG (+10đ)!
+                      Thí sinh {state.players[dauTri.mainQuestionAnsweredCorrectlyBy]?.name} đã trả lời ĐÚNG!
                     </span>
                     <span className="text-xs text-slate-300 font-semibold">
                       Chủ đề: "{dauTri.activeBonusPack?.chu_de}"
@@ -428,9 +416,9 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     )}
                     <span className={`text-xs font-black uppercase ${dauTri.buzzedPlayer ? 'text-amber-300 text-sm' : 'text-slate-200'}`}>
                       {dauTri.buzzedPlayer
-                        ? `${state.players[dauTri.buzzedPlayer]?.name || `Bàn ${dauTri.buzzedPlayer}`} bấm chuông (Bàn ${dauTri.buzzedPlayer})`
+                        ? `${state.players[dauTri.buzzedPlayer]?.name || `Bàn ${dauTri.buzzedPlayer}`} bấm chuông`
                         : !dauTri.buzzerLocked
-                        ? 'CHUÔNG ĐANG MỞ (SẴN SÀNG NHẬN TÍN HIỆU)'
+                        ? 'CHUÔNG ĐANG MỞ'
                         : 'CHUÔNG ĐANG KHÓA'}
                     </span>
                   </div>
@@ -444,10 +432,10 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                           : 'bg-blue-950 text-blue-300 border border-blue-800'
                       }`}>
                         {hasMedia 
-                          ? 'Câu hỏi có media (Sai: 0đ)' 
+                          ? 'Câu hỏi có media' 
                           : dauTri.buzzedBeforeReveal 
-                          ? 'Bấm trước khi hiện câu (Sai: -5đ)' 
-                          : 'Bấm sau khi hiện câu (Sai: 0đ)'}
+                          ? 'Bấm trước khi hiện câu' 
+                          : 'Bấm sau khi hiện câu'}
                       </span>
                     );
                   })()}
@@ -468,14 +456,14 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                             className="py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors"
                           >
                             <CheckCircle className="w-4 h-4" />
-                            <span>ĐÚNG (+10đ)</span>
+                            <span>ĐÚNG</span>
                           </button>
                           <button
                             onClick={() => emitSocket(SocketEvent.DAU_TRI_GRADE_MAIN, { isCorrect: false })}
                             className="py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-sm flex items-center justify-center space-x-2 shadow-lg transition-colors"
                           >
                             <XCircle className="w-4 h-4" />
-                            <span>SAI {!hasMedia && dauTri.buzzedBeforeReveal ? '(-5đ)' : '(0đ)'} & Mở lại chuông</span>
+                            <span>SAI & Mở lại chuông</span>
                           </button>
                         </div>
                       );
@@ -495,7 +483,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                         className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded border border-slate-700 flex items-center space-x-1"
                       >
                         <SkipForward className="w-3.5 h-3.5" />
-                        <span>Bỏ qua câu chính (Khóa chuông)</span>
+                        <span>Bỏ qua câu chính</span>
                       </button>
                       <button
                         onClick={() => emitSocket(SocketEvent.DAU_TRI_NEXT_MAIN)}
@@ -522,7 +510,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                 <div className="flex items-center space-x-2">
                   <Sparkles className="w-4 h-4 text-amber-400" />
                   <h3 className="text-sm font-bold text-amber-300 uppercase tracking-wide">
-                    GÓI CÂU HỎI THƯỞNG (3 CÂU - 15 ĐIỂM)
+                    GÓI CÂU HỎI THƯỞNG
                   </h3>
                 </div>
 
@@ -570,7 +558,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                         >
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-xs font-bold text-amber-400">
-                              Câu thưởng {idx + 1} (5 điểm)
+                              Câu thưởng {idx + 1}
                             </span>
                             <div className="flex items-center space-x-1.5">
                               <button
@@ -625,13 +613,13 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                                     onClick={() => emitSocket(SocketEvent.DAU_TRI_GRADE_BONUS, { isCorrect: true })}
                                     className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded shadow"
                                   >
-                                    Đúng (+5đ)
+                                    Đúng
                                   </button>
                                   <button
                                     onClick={() => emitSocket(SocketEvent.DAU_TRI_GRADE_BONUS, { isCorrect: false })}
                                     className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded shadow"
                                   >
-                                    Sai (0đ)
+                                    Sai
                                   </button>
                                 </div>
                               </div>
@@ -671,15 +659,15 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
         columns={3}
         adminCommand={emitSocket}
         sounds={[
-          { id: 'UC_Start', label: '1. Vào vòng (UC_Start)' },
-          { id: 'General_Ambience', label: '2. Nền Ambience (40%)' },
-          { id: 'UC_Begin', label: '3. Chuẩn bị (UC_Begin)' },
-          { id: 'UC_Reminder', label: '4. Nhắc nhở (UC_Reminder)' },
-          { id: 'UC_Last3Minutes', label: '5. 3 Phút cuối (UC_Last3Minutes)' },
-          { id: 'UC_End', label: '6. Hết giờ / Kết thúc (UC_End)' },
-          { id: 'UC_CorrectMain', label: '7. Đúng câu chính (UC_CorrectMain)' },
-          { id: 'UC_CorrectBonus', label: '8. Đúng câu thưởng (UC_CorrectBonus)' },
-          { id: 'UC_Wrong', label: '9. Trả lời sai (UC_Wrong)' },
+          { id: 'UC_Start', label: '1. Vào vòng' },
+          { id: 'General_Ambience', label: '2. Nền Ambience' },
+          { id: 'UC_Begin', label: '3. Chuẩn bị' },
+          { id: 'UC_Reminder', label: '4. Nhắc nhở' },
+          { id: 'UC_Last3Minutes', label: '5. 3 Phút cuối' },
+          { id: 'UC_End', label: '6. Hết giờ / Kết thúc' },
+          { id: 'UC_CorrectMain', label: '7. Đúng câu chính' },
+          { id: 'UC_CorrectBonus', label: '8. Đúng câu thưởng' },
+          { id: 'UC_Wrong', label: '9. Trả lời sai' },
           { id: 'DT_Buzz', label: '10. Chuông bấm' },
           { id: 'DT_10s_Bonus', label: '11. 10s Câu thưởng' },
           { id: 'General_Space', label: '12. Dấu ba chấm' },
@@ -719,7 +707,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     }`}
                   >
                     <div className="font-bold text-xs sm:text-sm">Số lượng câu</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">Kết thúc sau N câu chính</div>
                   </button>
 
                   <button
@@ -732,7 +719,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     }`}
                   >
                     <div className="font-bold text-xs sm:text-sm">Thời gian</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">Đếm ngược tổng thời gian</div>
                   </button>
 
                   <button
@@ -745,7 +731,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     }`}
                   >
                     <div className="font-bold text-xs sm:text-sm">Mốc điểm</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">Có thí sinh đạt X điểm</div>
                   </button>
                 </div>
               </div>
@@ -753,7 +738,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
               {configEndRule === 'QUESTIONS_LIMIT' ? (
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    Số lượng câu hỏi chính (1 - 25 câu):
+                    Số lượng câu hỏi chính:
                   </label>
                   <input
                     type="number"
@@ -767,7 +752,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
               ) : configEndRule === 'TIME_LIMIT' ? (
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    Tổng thời gian phần thi (10 - 30 phút):
+                    Tổng thời gian phần thi:
                   </label>
                   <input
                     type="number"
@@ -777,14 +762,11 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     onChange={(e) => setConfigTimeMinutes(parseInt(e.target.value) || 15)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-indigo-500"
                   />
-                  <p className="text-[11px] text-amber-400 mt-1">
-                    * Hệ thống sẽ tự động phát âm thanh cảnh báo khi còn 3 phút cuối.
-                  </p>
                 </div>
               ) : (
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    Mốc điểm kết thúc phần thi (X điểm):
+                    Mốc điểm kết thúc phần thi:
                   </label>
                   <input
                     type="number"
@@ -795,9 +777,6 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                     onChange={(e) => setConfigTargetScore(parseInt(e.target.value) || 100)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-indigo-500"
                   />
-                  <p className="text-[11px] text-indigo-400 mt-1">
-                    * Phần thi sẽ tự động kết thúc ngay khi có thí sinh giành được từ {configTargetScore} điểm trở lên.
-                  </p>
                 </div>
               )}
 
@@ -817,7 +796,7 @@ export const DauTriPanel: React.FC<DauTriPanelProps> = ({ state, questions, emit
                           : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-750'
                       }`}
                     >
-                      {num} câu ({num * 5} điểm)
+                      {num} câu
                     </button>
                   ))}
                 </div>

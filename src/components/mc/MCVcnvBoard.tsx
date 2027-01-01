@@ -1,18 +1,22 @@
 import React from 'react';
-import { MatchDbModel, MatchState } from '../../types.js';
+import { Flame, Gavel, Lock } from 'lucide-react';
+import { MatchDbModel, MatchState, VcnvOmhPrivateData } from '../../types.js';
 import {
   getMCActiveVcnvData,
   getMCObstacleClassification,
   getMCVcnvRowIds,
 } from '../../utils/mcDisplay.js';
+import { getOmhPhaseLabel } from '../../utils/vcnvOmh.js';
 
 interface MCVcnvBoardProps {
   matchState: MatchState;
   matchQuestions: MatchDbModel | null;
+  omhPrivateData?: VcnvOmhPrivateData | null;
 }
 
-export default function MCVcnvBoard({ matchState, matchQuestions }: MCVcnvBoardProps) {
+export default function MCVcnvBoard({ matchState, matchQuestions, omhPrivateData }: MCVcnvBoardProps) {
   const vcnv = matchState.vcnv;
+  const omh = vcnv.omh;
   if (!vcnv.showRows) {
     return (
       <div className="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-xl flex flex-col items-center justify-center text-center p-6 gap-2">
@@ -31,8 +35,90 @@ export default function MCVcnvBoard({ matchState, matchQuestions }: MCVcnvBoardP
   const classification = getMCObstacleClassification(mainKeyword);
   const imageUrl = vcnvData?.anh_goc_url || '';
 
+  const omhSecret = (omhPrivateData?.secretContent || vcnvData?.o_mao_hiem || '').trim();
+  const showOmhStrip = Boolean(
+    omh &&
+      (omh.isOverlayVisible ||
+        (omh.phase !== 'IDLE' && !omh.isDismissed) ||
+        ['TRAD_ANSWERING', 'TRAD_GRADING', 'TRAD_CNV_THINK', 'AUCTION_BIDDING', 'AUCTION_WON'].includes(omh.phase))
+  );
+  const omhSelectedName = omh?.selectedPlayer
+    ? (matchState.players?.[omh.selectedPlayer]?.name || `Bàn ${omh.selectedPlayer}`)
+    : '';
+  const omhHighestName = omh?.highestBidder
+    ? (matchState.players?.[omh.highestBidder]?.name || `Bàn ${omh.highestBidder}`)
+    : '';
+  const omhWinnerName = omh?.auctionWinner
+    ? (matchState.players?.[omh.auctionWinner]?.name || `Bàn ${omh.auctionWinner}`)
+    : '';
+
   return (
-    <div className="flex-1 min-h-0 grid grid-cols-12 gap-3 overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+      {showOmhStrip && omh && (
+        <div
+          className={`shrink-0 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+            omh.ruleMode === 'AUCTION'
+              ? 'bg-amber-950/35 border-amber-500/50 text-amber-100'
+              : 'bg-rose-950/35 border-rose-500/50 text-rose-100'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+            {omh.ruleMode === 'AUCTION' ? (
+              <Gavel className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <Flame className="w-4 h-4 text-rose-400 shrink-0" />
+            )}
+            <span className="font-black uppercase tracking-wide shrink-0">
+              OMH · {getOmhPhaseLabel(omh.phase)}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
+                omh.contentVisible
+                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                  : 'bg-slate-950/80 border-slate-700 text-slate-400'
+              }`}
+            >
+              {omh.contentVisible ? 'TS đang thấy nội dung' : 'Nội dung đang ẩn với TS'}
+            </span>
+            {omh.ruleMode === 'TRADITIONAL' && omhSelectedName && (
+              <span className="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-700 font-bold text-white shrink-0">
+                {omhSelectedName}
+              </span>
+            )}
+            {omh.ruleMode === 'AUCTION' && omh.phase === 'AUCTION_BIDDING' && (
+              <span className="font-mono font-bold text-amber-300 shrink-0">
+                Cao nhất: {omh.currentHighestBid || 0}đ{omhHighestName ? ` (${omhHighestName})` : ''}
+              </span>
+            )}
+            {omh.ruleMode === 'AUCTION' && omh.phase === 'AUCTION_WON' && (
+              <span className="font-mono font-bold text-emerald-300 shrink-0">
+                {omhWinnerName} thắng (-{omh.winningBidAmount}đ)
+              </span>
+            )}
+            {omhSecret && (
+              <span className="flex items-center gap-1 min-w-0 truncate text-slate-200 border-l border-slate-700 pl-2">
+                <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="truncate" title={omhSecret}>{omhSecret}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {omh.ruleMode === 'TRADITIONAL' && omhPrivateData?.answer && (
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 font-mono font-bold text-amber-200">
+                ĐA TS: {omhPrivateData.answer}
+              </span>
+            )}
+            {(omh.isTimerRunning || omh.timerSeconds > 0) && (
+              <span className="font-mono font-black text-base text-white tabular-nums">
+                {omh.timerSeconds}s
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 min-h-0 grid grid-cols-12 gap-3 overflow-hidden">
       {/* LEFT: Crossword rows matching contestant view, with green=correct, red=wrong, MC sees answers & letter counts */}
       <div className="col-span-12 lg:col-span-7 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5 overflow-hidden">
         {/* Keyword summary bar */}
@@ -258,6 +344,7 @@ export default function MCVcnvBoard({ matchState, matchQuestions }: MCVcnvBoardP
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

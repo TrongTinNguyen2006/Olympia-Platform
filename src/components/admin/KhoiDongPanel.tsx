@@ -117,7 +117,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
               <div className="bg-slate-950/90 border border-teal-500/50 rounded-xl p-4 space-y-3 shadow-xl shadow-teal-500/10 animate-fade-in">
                 <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
                   <span className="text-xs font-black uppercase tracking-wider text-teal-400 flex items-center gap-1.5">
-                    📋 Bảng Chốt Thông Tin Cài Đặt (Khởi Động)
+                    📋 Bảng Chốt Thông Tin Cài Đặt
                   </span>
                   <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
                     {subRound === 'INDIVIDUAL' ? 'Thi Cá Nhân' : 'Thi Chung'}
@@ -132,7 +132,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                         ? (currentPlayerIndex !== null
                             ? `Thí sinh ${currentPlayerIndex + 1}: ${matchState.players[(currentPlayerIndex + 1) as 1|2|3|4]?.name || 'N/A'}`
                             : '⚠️ Chưa chọn thí sinh')
-                        : 'Lượt thi chung (Cả 4 thí sinh)'}
+                        : 'Lượt thi chung'}
                     </span>
                   </div>
 
@@ -167,14 +167,14 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                     <span className="text-[10px] text-slate-400 font-medium block">Cách tính điểm:</span>
                     <span className="font-bold text-amber-300 text-xs block mt-0.5">
                       {subRound === 'INDIVIDUAL'
-                        ? (khoiDong.individualScoringMode === 'ADVANCED_1' ? 'Cải tiến 1 (+10đ, sai -5đ, bỏ qua 0đ)'
-                          : khoiDong.individualScoringMode === 'ADVANCED_2' ? 'Cải tiến 2 (+10đ, 3 lần sai/bỏ qua free, từ lần 4: -5đ)'
-                          : 'Truyền thống (+10đ, 0đ)')
-                        : (khoiDong.collectiveScoringMode === 'ADVANCED_1' ? 'Cải tiến 1 (+10đ, mất lượt câu kế, 0đ)'
-                          : khoiDong.collectiveScoringMode === 'ADVANCED_2' ? 'Cải tiến 2 (+10đ, lũy tiến: 1st 0, 2nd -5, 3rd -10...)'
-                          : khoiDong.collectiveScoringMode === 'ADVANCED_3' ? `Cải tiến 3 (+10đ, mất lượt câu kế, sai ${khoiDong.disqualifyThreshold || 3} lần bị loại)`
-                          : khoiDong.collectiveScoringMode === 'ADVANCED_4' ? `Cải tiến 4 (Lũy tiến + Mất lượt + Bị loại ${khoiDong.disqualifyThreshold || 3} lần)`
-                          : 'Truyền thống (+10đ, -5đ)')}
+                        ? (khoiDong.individualScoringMode === 'ADVANCED_1' ? 'Cải tiến 1'
+                          : khoiDong.individualScoringMode === 'ADVANCED_2' ? 'Cải tiến 2'
+                          : 'Truyền thống')
+                        : (khoiDong.collectiveScoringMode === 'ADVANCED_1' ? 'Cải tiến 1'
+                          : khoiDong.collectiveScoringMode === 'ADVANCED_2' ? 'Cải tiến 2'
+                          : khoiDong.collectiveScoringMode === 'ADVANCED_3' ? 'Cải tiến 3'
+                          : khoiDong.collectiveScoringMode === 'ADVANCED_4' ? 'Cải tiến 4'
+                          : 'Truyền thống')}
                     </span>
                   </div>
 
@@ -189,7 +189,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                           : 'bg-amber-500/20 border-amber-500 text-amber-300 hover:bg-amber-500/30'
                       }`}
                     >
-                      {(khoiDong.autoNextQuestion ?? true) ? '⚡ BẬT (Tự động sang câu khi chấm)' : '🖐️ TẮT (Bấm nút TIẾP thủ công)'}
+                      {(khoiDong.autoNextQuestion ?? true) ? '⚡ BẬT' : '🖐️ TẮT'}
                     </button>
                   </div>
                 </div>
@@ -227,7 +227,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                               : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                           }`}
                         >
-                          Luật O24+ (Chỉ giới hạn câu hỏi)
+                          Luật O24+
                         </button>
                         <button
                           onClick={() => handleUpdateConfig({
@@ -241,7 +241,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                               : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                           }`}
                         >
-                          Luật O19/O21 (Tự do/Có thời gian)
+                          Luật O19/O21
                         </button>
                       </div>
                     </div>
@@ -258,7 +258,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-teal-300">Số câu hỏi (Admin nhập):</label>
+                          <label className="text-[10px] font-bold text-teal-300">Số câu hỏi:</label>
                           <input
                             type="number"
                             min={1}
@@ -266,7 +266,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                             value={khoiDong.individualMaxQuestions ?? 6}
                             onChange={(e) => handleUpdateConfig({ individualMaxQuestions: Math.max(1, Number(e.target.value)) })}
                             className="w-full bg-slate-950 border border-teal-500/50 rounded-lg px-2.5 py-1.5 text-xs text-teal-300 font-bold focus:outline-none focus:border-teal-400"
-                            placeholder="Nhập số câu (ví dụ 6)"
+                            placeholder="Nhập số câu"
                           />
                         </div>
                       </div>
@@ -330,7 +330,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                                 value={khoiDong.individualMaxQuestions ?? 6}
                                 onChange={(e) => handleUpdateConfig({ individualMaxQuestions: Math.max(1, Number(e.target.value)) })}
                                 className="w-full bg-slate-950 border border-teal-500/50 rounded-lg px-2.5 py-1 text-xs text-teal-300 font-bold focus:outline-none focus:border-teal-400 mt-1"
-                                placeholder="Số câu (ví dụ: 6)"
+                                placeholder="Số câu"
                               />
                             )}
                           </div>
@@ -356,7 +356,6 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                     <div className="flex items-center justify-between bg-slate-950 p-2 border border-slate-800 rounded-lg">
                       <div className="flex flex-col">
                         <span className="text-[10px] font-bold text-slate-300">Chuyển câu tự động:</span>
-                        <span className="text-[9px] text-slate-500">Tự động sang câu kế khi chấm Đúng/Sai</span>
                       </div>
                       <button
                         type="button"
@@ -425,7 +424,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                               : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                           }`}
                         >
-                          Luật O23+ (Chỉ giới hạn câu hỏi)
+                          Luật O23+
                         </button>
                         <button
                           onClick={() => handleUpdateConfig({
@@ -439,7 +438,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                               : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                           }`}
                         >
-                          Luật O22 (Chỉ giới hạn thời gian)
+                          Luật O22
                         </button>
                       </div>
                     </div>
@@ -456,7 +455,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-indigo-300">Số câu hỏi (Admin nhập):</label>
+                          <label className="text-[10px] font-bold text-indigo-300">Số câu hỏi:</label>
                           <input
                             type="number"
                             min={1}
@@ -464,7 +463,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                             value={khoiDong.collectiveMaxQuestions ?? 12}
                             onChange={(e) => handleUpdateConfig({ collectiveMaxQuestions: Math.max(1, Number(e.target.value)) })}
                             className="w-full bg-slate-950 border border-indigo-500/50 rounded-lg px-2.5 py-1.5 text-xs text-indigo-300 font-bold focus:outline-none focus:border-indigo-400"
-                            placeholder="Nhập số câu (ví dụ 12)"
+                            placeholder="Nhập số câu"
                           />
                         </div>
                       </div>
@@ -528,7 +527,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                     {/* Threshold N for Advanced 3 / 4 */}
                     {(khoiDong.collectiveScoringMode === 'ADVANCED_3' || khoiDong.collectiveScoringMode === 'ADVANCED_4') && (
                       <div className="flex items-center justify-between bg-slate-950 p-2 border border-slate-800 rounded-lg">
-                        <span className="text-[10px] text-slate-400 font-bold">Giới hạn số lần sai bị loại (N):</span>
+                        <span className="text-[10px] text-slate-400 font-bold">Giới hạn số lần sai bị loại:</span>
                         <select
                           value={khoiDong.disqualifyThreshold || 3}
                           onChange={(e) => handleUpdateConfig({ disqualifyThreshold: Number(e.target.value) })}
@@ -545,7 +544,6 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                     <div className="flex items-center justify-between bg-slate-950 p-2 border border-slate-800 rounded-lg">
                       <div className="flex flex-col">
                         <span className="text-[10px] font-bold text-slate-300">Chuyển câu tự động:</span>
-                        <span className="text-[9px] text-slate-500">Tự động sang câu kế khi chấm Đúng/Sai</span>
                       </div>
                       <button
                         type="button"
@@ -598,7 +596,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                   }}
                   className="w-full py-3 bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-teal-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
                 >
-                  <span>📌 Chốt Cài Đặt Khởi Động (Hiển Thị Lên Màn Hình)</span>
+                  <span>📌 Chốt Cài Đặt Khởi Động</span>
                 </button>
               </div>
             ) : null}
@@ -620,7 +618,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                   return (
                     <>
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] text-slate-400 font-medium">Lựa chọn câu đầu tiên (Dropdown):</label>
+                        <label className="text-[11px] text-slate-400 font-medium">Lựa chọn câu đầu tiên:</label>
                         <select
                           value={khoiDong.startQuestionIndex ?? 0}
                           onChange={(e) => adminCommand(SocketEvent.KHOI_DONG_SET_START_QUESTION, { startQuestionIndex: Number(e.target.value) })}
@@ -785,7 +783,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                             }`}
                           >
                             <Check className="w-4 h-4 stroke-[3]" />
-                            ĐÚNG (+10đ)
+                            ĐÚNG
                           </button>
 
                           <button
@@ -836,7 +834,6 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                             }`}
                           >
                             <span>{(khoiDong.autoNextQuestion ?? true) ? '⚡ Tự động chuyển khi chấm' : '🖐️ Bấm nút TIẾP thủ công'}</span>
-                            <span className="text-[9px] underline opacity-75">(Đổi)</span>
                           </button>
                         </div>
                       </div>
@@ -852,7 +849,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                 {khoiDong.isPrepRunning ? (
                   <div className="w-full py-4 bg-amber-500/20 border border-amber-500/40 text-amber-300 font-sans text-sm font-black rounded-xl text-center animate-pulse flex items-center justify-center gap-2">
                     <span className="text-xl">⏳</span>
-                    <span>ĐANG ĐẾM NGƯỢC 3S CHUẨN BỊ ({khoiDong.prepCountdown ?? 3}s)...</span>
+                    <span>ĐANG ĐẾM NGƯỢC 3S CHUẨN BỊ...</span>
                   </div>
                 ) : (
                   <>
@@ -889,7 +886,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
                       }}
                       className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-sans text-[11px] font-semibold rounded-lg transition-all cursor-pointer text-center"
                     >
-                      (Bắt đầu ngay không chờ 3s)
+                      Bắt đầu ngay không chờ 3s
                     </button>
                   </>
                 )}
@@ -964,7 +961,7 @@ export default function KhoiDongPanel({ matchState, adminCommand, matchQuestions
             {subRound === 'INDIVIDUAL' ? (
               <span className={`font-sans font-bold text-xs ${khoiDong.isStarted ? 'text-emerald-400' : 'text-amber-400 animate-pulse'}`}>
                 {khoiDong.isStarted 
-                  ? `ĐANG THI ĐẤU (THÍ SINH ${currentPlayerIndex !== null ? currentPlayerIndex + 1 : '?'})` 
+                  ? `ĐANG THI ĐẤU - THÍ SINH ${currentPlayerIndex !== null ? currentPlayerIndex + 1 : '?'}` 
                   : (currentPlayerIndex !== null ? 'CHỜ BẮT ĐẦU' : 'CHUẨN BỊ KHỞI ĐỘNG')}
               </span>
             ) : (

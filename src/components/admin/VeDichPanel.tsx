@@ -108,22 +108,44 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
   const activeQuestionChoice = currentTurn?.chosenPackage?.[currentQIndex];
   const pointsOfCurrentQ = activeQuestionChoice?.points;
 
-  // Filter available questions of matching score (10, 20, 30, or 40 points)
-  const availableQuestions = useMemo(() => {
-    if (!pointsOfCurrentQ || !matchQuestions?.ve_dich?.cau_hoi) return [];
-    return matchQuestions.ve_dich.cau_hoi.filter((q: any) => q.muc_diem === pointsOfCurrentQ);
+  // All questions from bank grouped by muc_diem, with matching slot points listed first
+  const questionGroups = useMemo(() => {
+    const allQs: any[] = matchQuestions?.ve_dich?.cau_hoi || [];
+    if (!pointsOfCurrentQ || allQs.length === 0) return [];
+
+    const tiers = [10, 20, 30, 40];
+    const extraTiers = Array.from(new Set(allQs.map((q) => q.muc_diem).filter((p) => !tiers.includes(p))));
+    const orderedTiers = [
+      pointsOfCurrentQ,
+      ...[...tiers, ...extraTiers].filter((t) => t !== pointsOfCurrentQ),
+    ];
+
+    return orderedTiers
+      .map((tier) => ({
+        tier,
+        isMatching: tier === pointsOfCurrentQ,
+        questions: allQs.filter((q) => q.muc_diem === tier),
+      }))
+      .filter((group) => group.questions.length > 0);
   }, [pointsOfCurrentQ, matchQuestions]);
 
-  // Sync selectedQuestionId when question changes
+  const availableQuestions = useMemo(
+    () => questionGroups.flatMap((group) => group.questions),
+    [questionGroups]
+  );
+
+  // Sync selectedQuestionId when question changes (prefer matching-point question by default)
   useEffect(() => {
     if (activeQuestionChoice?.questionId) {
       setSelectedQuestionId(activeQuestionChoice.questionId);
     } else if (availableQuestions.length > 0) {
-      setSelectedQuestionId(availableQuestions[0].id);
+      const matchingGroup = questionGroups.find((g) => g.isMatching);
+      const defaultQ = matchingGroup?.questions?.[0] || availableQuestions[0];
+      setSelectedQuestionId(defaultQ.id);
     } else {
       setSelectedQuestionId('');
     }
-  }, [currentQIndex, activeQuestionChoice, availableQuestions]);
+  }, [currentQIndex, activeQuestionChoice, availableQuestions, questionGroups]);
 
   const handleSelectPlayer = (pos: number) => {
     adminCommand(SocketEvent.VE_DICH_SELECT_PLAYER, { position: pos });
@@ -374,7 +396,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                 <span className="text-[10px] font-bold uppercase text-slate-400">⏱️ Thực hành:</span>
                 {practiceTimer?.isRunning && (
                   <span className="text-xs font-mono font-bold text-amber-400 animate-pulse">
-                    Đang chạy ({practiceTimer.secondsLeft}s)
+                    Đang chạy · {practiceTimer.secondsLeft}s
                   </span>
                 )}
               </div>
@@ -416,9 +438,6 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                       <h4 className="text-xs font-black text-white uppercase tracking-wider truncate">
                         {matchState.players[activePosition]?.name || `Thí sinh Bàn ${activePosition}`}
                       </h4>
-                      <p className="text-[10px] text-slate-400">
-                        Nhấn nút bên dưới để mở bảng chọn gói điểm.
-                      </p>
                     </div>
                     <button
                       onClick={() => adminCommand(SocketEvent.VE_DICH_SHOW_PACKAGE_BOARD, { position: activePosition, show: true })}
@@ -583,7 +602,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                       id="btn-star-hope"
                     >
                       <Star className={`w-3.5 h-3.5 ${currentTurn.starUsed ? 'fill-current' : ''}`} />
-                      NGÔI SAO HY VỌNG ({currentTurn.starUsed ? 'ĐANG BẬT' : 'TẮT'})
+                      NGÔI SAO HY VỌNG: {currentTurn.starUsed ? 'BẬT' : 'TẮT'}
                     </button>
                   </div>
                 </div>
@@ -614,13 +633,25 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                       className="w-full bg-slate-900 border border-slate-850 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-teal-500 disabled:opacity-50"
                       id="select-ve-dich-question"
                     >
-                      {availableQuestions.length === 0 ? (
-                        <option value="">Không có câu hỏi {pointsOfCurrentQ}đ</option>
+                      {questionGroups.length === 0 ? (
+                        <option value="">Không có câu hỏi trong ngân hàng</option>
                       ) : (
-                        availableQuestions.map((q: any, idx: number) => (
-                          <option key={q.id} value={q.id} className="bg-slate-950 text-xs">
-                            VD {q.muc_diem}đ - Câu {idx + 1} ({q.linh_vuc || 'Chung'})
-                          </option>
+                        questionGroups.map((group) => (
+                          <optgroup
+                            key={group.tier}
+                            label={
+                              group.isMatching
+                                ? `Mức ${group.tier}đ (khớp gói điểm)`
+                                : `Mức ${group.tier}đ (tính như ${pointsOfCurrentQ}đ)`
+                            }
+                            className="bg-slate-950 text-slate-300 font-bold"
+                          >
+                            {group.questions.map((q: any, idx: number) => (
+                              <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100 text-xs font-normal">
+                                VD {q.muc_diem}đ - Câu {idx + 1} ({q.linh_vuc || 'Chung'})
+                              </option>
+                            ))}
+                          </optgroup>
                         ))
                       )}
                     </select>
@@ -659,7 +690,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 relative z-10">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-teal-400 uppercase tracking-wider">
               <span className="bg-teal-500/20 border border-teal-500/30 px-2 py-0.5 rounded text-[11px] font-black">
-                CÂU SỐ {currentQIndex + 1} ({pointsOfCurrentQ} ĐIỂM)
+                CÂU SỐ {currentQIndex + 1} · {pointsOfCurrentQ} ĐIỂM
               </span>
               <span className="text-slate-400 text-xs">Lĩnh vực: {activeQuestionItem.linh_vuc || 'Chung'}</span>
             </div>
@@ -670,7 +701,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
               id="btn-start-countdown-timer"
             >
               <Clock className="w-3.5 h-3.5" />
-              Bắt đầu tính giờ ({pointsOfCurrentQ === 10 ? '10' : pointsOfCurrentQ === 20 ? '15' : pointsOfCurrentQ === 30 ? '20' : '30'}s) ⏰
+              Bắt đầu tính giờ ⏰
             </button>
           </div>
 
@@ -707,9 +738,6 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
               <p className="text-xs text-slate-300">
                 Thí sinh đang thực hiện lượt thi: <strong className="text-teal-300 font-black">{matchState.players[activePosition]?.name}</strong>
               </p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                Lưu ý: Nếu "ĐÚNG" sẽ cộng điểm (x2 nếu có NSHV). Nếu trả lời sai, bấm "GIÀNH QUYỀN" để mở chuông giành quyền 5 giây cho 3 thí sinh còn lại (tự động phạt trừ điểm thí sinh chính nếu có NSHV).
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -718,14 +746,14 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                 className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-lg transition-all cursor-pointer shadow-md whitespace-nowrap"
                 id="btn-grade-main-correct"
               >
-                ĐÚNG (Cộng Điểm) 👍
+                ĐÚNG 👍
               </button>
               <button
                 onClick={handleStartClaim}
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold rounded-lg transition-all cursor-pointer shadow-md whitespace-nowrap"
                 id="btn-grade-main-claim"
               >
-                GIÀNH QUYỀN (Mở 5s Tranh Chuông) 🚨
+                GIÀNH QUYỀN 🚨
               </button>
             </div>
           </div>
@@ -740,7 +768,6 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 5. Trạng Thái Tranh Giành Chuông 5 Giây:
               </h3>
-              <p className="text-[10px] text-slate-500 mt-0.5">Trạng thái hiện tại: {currentTurn.claimBuzzerState}</p>
             </div>
             
             <div className="flex flex-wrap gap-2">
@@ -786,7 +813,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                   className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap"
                   id="btn-grade-claim-correct"
                 >
-                  ĐÚNG (Cộng Điểm Cho Người Giành)
+                  ĐÚNG
                 </button>
                 <button
                   onClick={() => {
@@ -795,7 +822,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                   className="px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap"
                   id="btn-grade-claim-wrong"
                 >
-                  SAI (Phạt Trừ Điểm Người Giành)
+                  SAI
                 </button>
               </div>
             </div>
@@ -896,7 +923,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                     type="text"
                     value={pkgName}
                     onChange={(e) => setPkgName(e.target.value)}
-                    placeholder="VD: Gói 60 điểm, Gói 70 điểm..."
+                    placeholder="Tên gói điểm"
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white font-bold focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -904,7 +931,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-slate-400 font-bold">
-                      Các câu hỏi ({pkgPointsList.length} câu - Tổng: <span className="text-amber-400 font-black">{pkgPointsList.reduce((a, b) => a + b, 0)}Đ</span>):
+                      Các câu hỏi · Tổng: <span className="text-amber-400 font-black">{pkgPointsList.reduce((a, b) => a + b, 0)}Đ</span>:
                     </label>
                     <div className="flex gap-1">
                       {pkgPointsList.length < 5 && (
@@ -974,7 +1001,7 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
               <div className="space-y-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400 font-bold uppercase text-[10px]">
-                    Danh sách gói hiện có ({modalPackages.length}):
+                    Danh sách gói hiện có:
                   </span>
                   <button
                     onClick={handleStartAddNewPkg}
@@ -998,10 +1025,10 @@ export default function VeDichPanel({ matchState, adminCommand, matchQuestions }
                         <div className="space-y-0.5 min-w-0">
                           <div className="font-extrabold text-white text-xs flex items-center gap-2">
                             <span>{pkg.name}</span>
-                            <span className="text-amber-400 font-mono text-xs">({pkg.totalPoints}Đ)</span>
+                            <span className="text-amber-400 font-mono text-xs">{pkg.totalPoints}Đ</span>
                           </div>
                           <div className="text-[10px] font-mono text-slate-400">
-                            {pkg.pointsList.join(' - ')} điểm ({pkg.pointsList.length} câu)
+                            {pkg.pointsList.join(' - ')} điểm
                           </div>
                         </div>
 

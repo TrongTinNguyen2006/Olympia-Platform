@@ -12,6 +12,7 @@ import { GameManager } from './src/backend/socket/GameManager.js';
 import { MatchModel } from './src/backend/models/Match.js';
 import { DEFAULT_MOCK_MATCH } from './src/backend/config/seedData.js';
 import { SocketEvent } from './src/types.js';
+import { sanitizeMatchQuestionsForPublic } from './src/utils/vcnvOmh.js';
 import {
   createUser,
   findUserByEmail,
@@ -1168,16 +1169,46 @@ app.get('/api/match', (req, res) => {
   return res.status(400).json({ success: false, message: 'Vui lòng cung cấp mã bộ đề hợp lệ.' });
 });
 
+// Only verified logged-in sessions or signed MC/ADMIN role tokens may read OMH secret content (`o_mao_hiem`).
+const canAccessOmhSecret = (req: express.Request): boolean => {
+  if (req.query.view === 'public') return false;
+
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ')
+    ? authHeader.substring(7).trim()
+    : (typeof req.query.token === 'string' ? req.query.token.trim() : '');
+  if (bearerToken && getSession(bearerToken)) {
+    return true;
+  }
+
+  const roleTokenHeader = req.headers['x-role-token'];
+  const roleToken = typeof roleTokenHeader === 'string'
+    ? roleTokenHeader.trim()
+    : (typeof req.query.roleToken === 'string' ? req.query.roleToken.trim() : '');
+  if (roleToken) {
+    const check = verifyRoleToken(roleToken, 'MC');
+    if (check.valid) return true;
+  }
+
+  return false;
+};
+
 // A convenient endpoint to check/load match questions
 app.get('/api/match/:code', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const code = req.params.code.trim().toUpperCase();
   const currentUser = getRequestUser(req);
+  const allowOmhSecret = canAccessOmhSecret(req);
+  const formatMatch = (m: any) => {
+    if (allowOmhSecret || !m) return m;
+    return sanitizeMatchQuestionsForPublic(m);
+  };
   
   // 0. Check active GameManager instance first
   const manager = GameManager.getInstance();
   const activeQuestions = manager.getMatchQuestions();
   if (activeQuestions && manager.getMatchState().matchCode === code) {
-    return res.json({ success: true, match: activeQuestions });
+    return res.json({ success: true, match: formatMatch(activeQuestions) });
   }
 
   // 1. Check user-saved matches if user session exists
@@ -1185,13 +1216,13 @@ app.get('/api/match/:code', async (req, res) => {
     const userMatch = getUserMatchByCode(currentUser.userId, code);
     if (userMatch) {
       memoryMatches.set(code, userMatch);
-      return res.json({ success: true, match: userMatch });
+      return res.json({ success: true, match: formatMatch(userMatch) });
     }
   }
 
   // 2. Check in-memory cache next
   if (memoryMatches.has(code)) {
-    return res.json({ success: true, match: memoryMatches.get(code) });
+    return res.json({ success: true, match: formatMatch(memoryMatches.get(code)) });
   }
 
   // 3. Check Database
@@ -1202,7 +1233,7 @@ app.get('/api/match/:code', async (req, res) => {
         // Hydrate memory cache
         const obj = match.toObject ? match.toObject() : match;
         memoryMatches.set(code, obj);
-        return res.json({ success: true, match: obj });
+        return res.json({ success: true, match: formatMatch(obj) });
       }
     }
     

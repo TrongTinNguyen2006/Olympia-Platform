@@ -69,9 +69,6 @@ export const MaTranKepPanel: React.FC<MaTranKepPanelProps> = ({ socket, matchSta
                 {status === 'RUNNING' ? 'ĐANG THI' : status === 'READY' ? 'SẴN SÀNG' : status === 'ENDED' ? 'KẾT THÚC' : 'CHỜ'}
               </span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              4 thí sinh cùng chọn 2 đáp án trong bảng 4x3 (12 ô) để giải 12 câu hỏi.
-            </p>
           </div>
         </div>
 
@@ -123,7 +120,7 @@ export const MaTranKepPanel: React.FC<MaTranKepPanelProps> = ({ socket, matchSta
             disabled={status === 'RUNNING'}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-sm rounded-lg flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
           >
-            <Play className="w-4 h-4 fill-current" /> Bắt đầu ({selectedDuration === 90 ? '1p30s' : selectedDuration === 120 ? '2p' : selectedDuration === 150 ? '2p30s' : '3p'})
+            <Play className="w-4 h-4 fill-current" /> Bắt đầu
           </button>
 
           <button
@@ -276,7 +273,7 @@ export const MaTranKepPanel: React.FC<MaTranKepPanelProps> = ({ socket, matchSta
         sounds={[
           { id: 'MTK_Intro', label: '1. Vào vòng thi' },
           { id: 'MTK_Prepare', label: '2. Nhạc chuẩn bị' },
-          { id: 'MTK_StartOriginal', label: '3. Bắt đầu (Gốc)' },
+          { id: 'MTK_StartOriginal', label: '3. Bắt đầu' },
           { id: 'MTK_Start1m30s', label: '4. Nhạc 1m30s' },
           { id: 'MTK_Start2m', label: '5. Nhạc 2 phút' },
           { id: 'MTK_Right', label: '6. Trả lời đúng' },

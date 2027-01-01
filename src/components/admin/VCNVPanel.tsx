@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
-import { MatchState, SocketEvent } from '../../types.js';
+import { MatchState, SocketEvent, VcnvOmhPrivateData } from '../../types.js';
 import { getNormalizedVcnvList } from '../../utils/questionImport.js';
-import { AlertTriangle, HelpCircle, Check, Play, Eye, Award, Image as ImageIcon, Volume2, Square, X, Settings2, Grid, Bell } from 'lucide-react';
+import {
+  OMH_TRAD_DEFAULT_REWARD,
+  getOmhPhaseLabel,
+  createInitialOmhState,
+} from '../../utils/vcnvOmh.js';
+import { AlertTriangle, HelpCircle, Check, Play, Pause, Eye, EyeOff, Award, Image as ImageIcon, Volume2, Square, X, Settings2, Grid, Bell, Flame, Gavel, RotateCcw } from 'lucide-react';
 import HelpTip from './HelpTip.js';
 
 interface VCNVPanelProps {
   matchState: MatchState;
   adminCommand: (event: SocketEvent, data?: any) => void;
   matchQuestions?: any;
+  omhPrivateData?: VcnvOmhPrivateData | null;
 }
 
-export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: VCNVPanelProps) {
+export default function VCNVPanel({ matchState, adminCommand, matchQuestions, omhPrivateData }: VCNVPanelProps) {
   const vcnv = matchState.vcnv;
   const isTimerRunning = matchState.isTimerRunning;
   const selectedRowId = vcnv.selectedRow;
@@ -29,6 +35,22 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
 
   // Modal for Red Cells table
   const [showRedCellsModal, setShowRedCellsModal] = useState(false);
+
+  // Ô Mạo Hiểm state
+  const omh = vcnv.omh || createInitialOmhState();
+  const [omhRewardPoints, setOmhRewardPoints] = useState<number>(
+    omh.traditionalRewardPoints || OMH_TRAD_DEFAULT_REWARD
+  );
+  const omhSecretPreview = (omhPrivateData?.secretContent || activeCnv?.o_mao_hiem || '').trim();
+  const omhSelectedPlayerName = omh.selectedPlayer
+    ? (matchState.players[omh.selectedPlayer]?.name || `Bàn ${omh.selectedPlayer}`)
+    : '';
+  const omhHighestBidderName = omh.highestBidder
+    ? (matchState.players[omh.highestBidder]?.name || `Bàn ${omh.highestBidder}`)
+    : '';
+  const omhWinnerName = omh.auctionWinner
+    ? (matchState.players[omh.auctionWinner]?.name || `Bàn ${omh.auctionWinner}`)
+    : '';
 
   // Manual checkboxes for grading horizontal rows
   const [gradedPlayers, setGradedPlayers] = useState<{ [pos: number]: boolean }>({
@@ -123,7 +145,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
       <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-sm font-bold text-teal-300">Vượt Chướng Ngại Vật (VCNV 2.0)</h2>
+            <h2 className="text-sm font-bold text-teal-300">Vượt Chướng Ngại Vật</h2>
             <HelpTip content="Admin quản lý chọn chướng ngại vật, chọn hàng ngang, mở hình ảnh, lật đáp án và chốt thí sinh trả lời Chướng ngại vật chính." />
 
             {/* Multi-CNV Dropdown Selector */}
@@ -176,9 +198,6 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                 8 HN
               </button>
             </div>
-            {isTemplate4HN && (
-              <span className="text-[10px] text-amber-400/90 font-medium">* Khóa 8 HN do đề thi quy định 4 HN</span>
-            )}
           </div>
         </div>
         
@@ -261,7 +280,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                   scoringMode === 'IMPROVED' ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-900 border-slate-800 text-slate-400'
                 }`}
               >
-                Cải Tiến (100đ)
+                Cải Tiến
               </button>
             </div>
           </div>
@@ -276,7 +295,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
       {!vcnv.showRows && (
         <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 text-xs flex items-center justify-between gap-3">
           <span>
-            ℹ️ Màn hình các giao diện đang hiển thị <strong>Hình nền phần thi</strong> (chỉ gồm tên Vượt Chướng Ngại Vật).
+            ℹ️ Màn hình các giao diện đang hiển thị <strong>Hình nền phần thi</strong>.
           </span>
           <button
             onClick={() => adminCommand(SocketEvent.VCNV_SHOW_ROWS)}
@@ -292,8 +311,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
         {/* ROW SELECTION BOARD (LEFT SIDE) */}
         <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Danh Sách {rowIds.length} Hàng Ngang (Lưới 4x2):</h3>
-            <span className="text-[10px] text-slate-500 italic">Click vào ô để hiện câu hỏi & lật mảnh ghép</span>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Danh Sách {rowIds.length} Hàng Ngang:</h3>
           </div>
           
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -351,7 +369,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
               <ImageIcon className="w-4 h-4 text-teal-400" />
-              Bản Đồ Mảnh Ghép VCNV ({is8Rows ? '8 Mảnh' : '5 Mảnh'}):
+              Bản Đồ Mảnh Ghép VCNV:
             </h3>
             
             {is8Rows ? (
@@ -370,7 +388,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                           ? 'bg-amber-400 border-amber-300 text-slate-950 font-black shadow-md ring-2 ring-amber-400/60 animate-pulse'
                           : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-500 hover:text-slate-300'
                       }`}
-                      title={isRevealed ? `Mảnh ${segId}: Đã lật` : isSelected ? `Mảnh ${segId}: Tô vàng (Đang chọn HN) - Click để lật` : `Mảnh ${segId}: Click để lật`}
+                      title={isRevealed ? `Mảnh ${segId}: Đã lật` : isSelected ? `Mảnh ${segId}: Tô vàng - Click để lật` : `Mảnh ${segId}: Click để lật`}
                     >
                       {segId}
                     </button>
@@ -558,7 +576,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                 onClick={handleGradeRow}
                 className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-lg transition-all shadow-lg shadow-emerald-500/10 cursor-pointer"
               >
-                Áp Dụng Chấm Điểm Hàng Ngang (+10đ Người Đúng)
+                Áp Dụng Chấm Điểm Hàng Ngang
               </button>
             </div>
           </div>
@@ -577,7 +595,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
           if (buzzedPlayers.length > 0) {
             return (
               <div className="space-y-3">
-                <span className="text-[10px] font-bold text-red-400 uppercase tracking-wider block">Danh sách chuông đã bấm (theo thứ tự thời gian):</span>
+                <span className="text-[10px] font-bold text-red-400 uppercase tracking-wider block">Danh sách chuông đã bấm:</span>
                 <div className="space-y-2">
                   {buzzedPlayers.map((bp, index) => {
                     const player = matchState.players[bp.position];
@@ -599,7 +617,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                           </span>
                           <div>
                             <strong className={`text-sm ${isActive ? 'text-amber-200 font-black' : 'text-white'}`}>
-                              {player?.name || `Bàn số ${bp.position}`} (Bàn {bp.position})
+                              {player?.name || `Bàn số ${bp.position}`}
                             </strong>
                             {isActive && <span className="ml-2 text-[10px] bg-amber-400 text-slate-950 font-black uppercase px-1.5 py-0.5 rounded">#{index + 1} Đang xét</span>}
                           </div>
@@ -660,14 +678,14 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                               }}
                               className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-lg transition-all cursor-pointer"
                             >
-                              ĐÚNG (Cộng Điểm)
+                              ĐÚNG
                             </button>
 
                             <button
                               onClick={handleFoulObstacle}
                               className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold rounded-lg transition-all cursor-pointer"
                             >
-                              SAI (Loại Bỏ)
+                              SAI
                             </button>
                           </div>
                         )}
@@ -685,6 +703,427 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
             );
           }
         })()}
+      </div>
+
+      {/* Ô MẠO HIỂM CONTROL PANEL */}
+      <div className="bg-slate-900 border border-rose-500/40 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Flame className="w-4 h-4 text-rose-400" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-rose-300">
+              Ô Mạo Hiểm
+            </h3>
+            <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-bold text-amber-300">
+              {getOmhPhaseLabel(omh.phase)}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                omh.isOverlayVisible
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-950 border-slate-800 text-slate-400'
+              }`}
+            >
+              {omh.isOverlayVisible ? 'Đang hiện giao diện' : 'Đang ẩn giao diện'}
+            </span>
+            {(omh.isTimerRunning || omh.timerSeconds > 0) && (
+              <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-xs font-mono font-black text-rose-300 tabular-nums">
+                {omh.timerSeconds}s
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_SET_RULE_MODE, { mode: 'TRADITIONAL' })}
+                className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                  omh.ruleMode === 'TRADITIONAL'
+                    ? 'bg-rose-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Truyền thống
+              </button>
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_SET_RULE_MODE, { mode: 'AUCTION' })}
+                className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                  omh.ruleMode === 'AUCTION'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Đấu giá
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                adminCommand(SocketEvent.VCNV_OMH_SET_OVERLAY_VISIBLE, {
+                  visible: !omh.isOverlayVisible,
+                })
+              }
+              className={`px-3 py-1 text-[11px] font-extrabold rounded-lg border flex items-center gap-1.5 cursor-pointer transition-all ${
+                omh.isOverlayVisible
+                  ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-amber-500 border-amber-400 text-slate-950 hover:bg-amber-400'
+              }`}
+            >
+              {omh.isOverlayVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {omh.isOverlayVisible ? 'Ẩn giao diện OMH' : 'Hiển thị giao diện OMH'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => adminCommand(SocketEvent.VCNV_OMH_END)}
+              className="px-2.5 py-1 bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/50 text-rose-200 text-[11px] font-bold rounded-lg cursor-pointer"
+            >
+              Kết thúc OMH
+            </button>
+
+            <button
+              type="button"
+              onClick={() => adminCommand(SocketEvent.VCNV_OMH_RESET)}
+              className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Đặt lại
+            </button>
+          </div>
+        </div>
+
+        {/* Secret OMH content preview + manual reveal toggle */}
+        <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Nội dung Ô Mạo Hiểm
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                adminCommand(SocketEvent.VCNV_OMH_SET_CONTENT_VISIBLE, {
+                  visible: !omh.contentVisible,
+                })
+              }
+              disabled={!omhSecretPreview}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all ${
+                omh.contentVisible
+                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-slate-900 border-amber-500/50 text-amber-300 hover:bg-slate-800'
+              }`}
+            >
+              {omh.contentVisible ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              {omh.contentVisible ? 'Ẩn nội dung OMH' : 'Hiện nội dung OMH'}
+            </button>
+          </div>
+          <p className={`text-xs leading-relaxed whitespace-pre-wrap ${omhSecretPreview ? 'text-slate-100 font-semibold' : 'text-slate-500 italic'}`}>
+            {omhSecretPreview || 'Chưa nhập nội dung Ô Mạo Hiểm cho CNV này'}
+          </p>
+        </div>
+
+        {/* Phase Controls */}
+        {(omh.phase === 'IDLE' || omh.phase === 'TRAD_DISAPPEARED' || omh.phase === 'AUCTION_NO_BID') && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {omh.phase === 'TRAD_DISAPPEARED' && (
+              <span className="text-xs font-semibold text-slate-400">
+                Không có thí sinh bấm chuông.
+              </span>
+            )}
+            {omh.phase === 'AUCTION_NO_BID' && (
+              <span className="text-xs font-semibold text-slate-400">
+                Không có thí sinh đặt cược.
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => adminCommand(SocketEvent.VCNV_OMH_START)}
+              disabled={vcnv.cnvSolved || !omhSecretPreview}
+              className="ml-auto px-4 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold rounded-lg flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              {omh.ruleMode === 'AUCTION' ? <Gavel className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+              Bắt đầu Ô Mạo Hiểm
+            </button>
+          </div>
+        )}
+
+        {omh.phase === 'TRAD_WAIT_BUZZ' && (
+          <div className="p-3 bg-rose-950/30 border border-rose-500/40 rounded-xl flex items-center justify-between gap-3">
+            <span className="text-xs font-bold text-rose-200">
+              Đang mở chuông Ô Mạo Hiểm
+            </span>
+            <div className="flex items-center gap-2">
+              {omh.isTimerRunning && (
+                <button
+                  type="button"
+                  onClick={() => adminCommand(SocketEvent.VCNV_OMH_PAUSE_TIMER)}
+                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                >
+                  <Pause className="w-3 h-3" />
+                  Dừng giờ
+                </button>
+              )}
+              <span className="text-2xl font-mono font-black text-rose-300 tabular-nums">
+                {omh.timerSeconds}s
+              </span>
+            </div>
+          </div>
+        )}
+
+        {(omh.phase === 'TRAD_ANSWERING' || omh.phase === 'TRAD_GRADING') && (
+          <div className="p-3 bg-slate-950 border border-rose-500/40 rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-rose-300 uppercase">Thí sinh</span>
+                <strong className="text-sm font-black text-white">{omhSelectedPlayerName}</strong>
+                {omh.answerGraded && (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    omh.answerGraded === 'CORRECT'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-red-500/20 text-red-300'
+                  }`}>
+                    {omh.answerGraded === 'CORRECT' ? 'Đã chấm: Đúng' : 'Đã chấm: Sai'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xl font-mono font-black text-amber-300 tabular-nums">
+                  {omh.timerSeconds}s
+                </span>
+                {omh.isTimerRunning ? (
+                  <button
+                    type="button"
+                    onClick={() => adminCommand(SocketEvent.VCNV_OMH_PAUSE_TIMER)}
+                    className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Pause className="w-3.5 h-3.5" />
+                    Dừng giờ
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => adminCommand(SocketEvent.VCNV_OMH_START_ANSWER_15S)}
+                    className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    Bắt đầu 15s
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                Đáp án bí mật của thí sinh
+              </span>
+              <p className="text-sm font-mono font-black text-white">
+                {omhPrivateData?.answer || (omh.isAnswerSubmitted ? 'ĐÃ GỬI' : 'Chưa gửi đáp án')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_GRADE_ANSWER, { isCorrect: true })}
+                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold rounded-lg cursor-pointer"
+              >
+                Đúng
+              </button>
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_GRADE_ANSWER, { isCorrect: false })}
+                className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold rounded-lg cursor-pointer"
+              >
+                Sai
+              </button>
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_START_CNV_30S)}
+                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg cursor-pointer"
+              >
+                Bắt đầu 30s CNV
+              </button>
+            </div>
+          </div>
+        )}
+
+        {omh.phase === 'TRAD_CNV_THINK' && (
+          <div className="p-3 bg-slate-950 border border-amber-500/50 rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <strong className="text-sm font-black text-white">{omhSelectedPlayerName}</strong>
+                {omh.answerGraded && (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    omh.answerGraded === 'CORRECT'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-red-500/20 text-red-300'
+                  }`}>
+                    OMH: {omh.answerGraded === 'CORRECT' ? 'Đúng' : 'Sai'}
+                  </span>
+                )}
+                {omh.buzzedForCnvInOmh && (
+                  <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase animate-pulse">
+                    Đã bấm chuông CNV
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {omh.isTimerRunning ? (
+                  <button
+                    type="button"
+                    onClick={() => adminCommand(SocketEvent.VCNV_OMH_PAUSE_TIMER)}
+                    className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Pause className="w-3 h-3" />
+                    Dừng giờ
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => adminCommand(SocketEvent.VCNV_OMH_START_CNV_30S)}
+                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    Bắt đầu 30s CNV
+                  </button>
+                )}
+                <span className="text-2xl font-mono font-black text-amber-300 tabular-nums">
+                  {omh.timerSeconds}s
+                </span>
+              </div>
+            </div>
+
+            {omhPrivateData?.answer && (
+              <div className="text-xs text-slate-300">
+                <span className="text-slate-500 mr-1.5">Đáp án OMH:</span>
+                <span className="font-mono font-bold text-amber-200">{omhPrivateData.answer}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <label className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg text-xs">
+                <span className="text-slate-400">Điểm CNV:</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={10}
+                  value={omhRewardPoints}
+                  onChange={(e) => setOmhRewardPoints(Number(e.target.value))}
+                  className="w-16 bg-transparent text-white font-mono font-bold focus:outline-none text-right"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_AWARD_CNV, { points: omhRewardPoints })}
+                className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold rounded-lg cursor-pointer"
+              >
+                Đúng CNV
+              </button>
+              <button
+                type="button"
+                onClick={() => adminCommand(SocketEvent.VCNV_OMH_WRONG_CNV)}
+                className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold rounded-lg cursor-pointer"
+              >
+                Sai CNV
+              </button>
+            </div>
+          </div>
+        )}
+
+        {omh.phase === 'AUCTION_BIDDING' && (
+          <div className="p-3 bg-amber-950/20 border border-amber-500/40 rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-amber-400 block">Mức cược cao nhất</span>
+                  <strong className="text-lg font-mono font-black text-white tabular-nums">
+                    {omh.currentHighestBid > 0 ? `${omh.currentHighestBid} điểm` : 'Chưa có cược'}
+                  </strong>
+                </div>
+                {omhHighestBidderName && (
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Đang dẫn đầu</span>
+                    <strong className="text-sm font-black text-amber-300">{omhHighestBidderName}</strong>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {omh.isTimerRunning && (
+                  <button
+                    type="button"
+                    onClick={() => adminCommand(SocketEvent.VCNV_OMH_PAUSE_TIMER)}
+                    className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                  >
+                    <Pause className="w-3 h-3" />
+                    Dừng giờ
+                  </button>
+                )}
+                <span className="text-2xl font-mono font-black text-amber-300 tabular-nums">
+                  {omh.timerSeconds}s
+                </span>
+              </div>
+            </div>
+
+            {omh.bidHistory.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80">
+                {omh.bidHistory.slice(0, 8).map((entry, idx) => (
+                  <span
+                    key={`${entry.timestamp}-${idx}`}
+                    className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
+                      idx === 0
+                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {matchState.players[entry.position]?.name || `Bàn ${entry.position}`}: {entry.amount}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {omh.phase === 'AUCTION_WON' && (
+          <div className="p-3 bg-emerald-950/25 border border-emerald-500/40 rounded-xl flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-bold text-emerald-300 uppercase">Người thắng đấu giá:</span>
+              <strong className="text-sm font-black text-white">{omhWinnerName}</strong>
+              <span className="font-mono font-black text-amber-300 text-sm tabular-nums">
+                -{omh.winningBidAmount} điểm
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                adminCommand(SocketEvent.VCNV_OMH_SET_CONTENT_VISIBLE, {
+                  visible: !omh.contentVisible,
+                })
+              }
+              className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                omh.contentVisible
+                  ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                  : 'bg-emerald-500 border-emerald-400 text-slate-950 hover:bg-emerald-400'
+              }`}
+            >
+              {omh.contentVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {omh.contentVisible ? 'Ẩn nội dung OMH' : 'Hiện nội dung OMH'}
+            </button>
+          </div>
+        )}
+
+        {omh.phase === 'TRAD_FINISHED' && (
+          <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-2 text-xs">
+            <span className="text-slate-300 font-semibold">Đã hoàn tất lượt Ô Mạo Hiểm.</span>
+            <button
+              type="button"
+              onClick={() => adminCommand(SocketEvent.VCNV_OMH_RESET)}
+              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-lg cursor-pointer"
+            >
+              Đặt lại
+            </button>
+          </div>
+        )}
       </div>
       </div>
 
@@ -741,7 +1180,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
               <div className="flex items-center gap-2">
                 <Grid className="w-5 h-5 text-red-400" />
                 <h3 className="text-md font-black text-white uppercase tracking-tight">
-                  BẢNG HÀNG NGANG - CHỌN Ô CHỮ MÀU ĐỎ (VCNV 2.0)
+                  BẢNG HÀNG NGANG - CHỌN Ô CHỮ MÀU ĐỎ
                 </h3>
               </div>
               <button
@@ -753,10 +1192,6 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
             </div>
 
             <div className="p-5 space-y-5 overflow-y-auto flex-1">
-              <p className="text-xs text-slate-300 bg-red-500/10 border border-red-500/20 p-3 rounded-xl">
-                📌 Nhấp vào từng ô chữ để chuyển sang <strong>màu đỏ 🟥</strong>. Các ô màu đỏ chỉ xuất hiện khi lật đáp án hàng ngang tương ứng trên giao diện Viewer/Thí sinh/Overlay/MC.
-              </p>
-
               <div className="space-y-4">
                 {rowIds.map((rowId) => {
                   const questionItem = matchQuestions?.vuot_chuong_ngai_vat?.hang_ngang?.find(
@@ -773,7 +1208,7 @@ export default function VCNVPanel({ matchState, adminCommand, matchQuestions }: 
                           Hàng ngang số {rowId}:
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
-                          {dapAn ? `Đáp án: ${dapAn}` : `(Chưa nhập đáp án - ${charList.length} ô)`}
+                          {dapAn ? `Đáp án: ${dapAn}` : 'Chưa nhập đáp án'}
                         </span>
                       </div>
 

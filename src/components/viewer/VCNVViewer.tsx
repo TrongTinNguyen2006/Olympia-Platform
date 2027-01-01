@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { MatchState } from '../../types.js';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertTriangle, HelpCircle, Lock } from 'lucide-react';
+import { AlertTriangle, Flame, Gavel, HelpCircle, Lock } from 'lucide-react';
 import UniversalMediaPlayer from '../UniversalMediaPlayer.js';
 import { RoundLogoRenderer } from '../common/RoundLogoAssets.js';
 import RoundTitleScreen from '../common/RoundTitleScreen.js';
+import VcnvOmhOverlay from '../common/VcnvOmhOverlay.js';
 
 interface VCNVViewerProps {
   matchState: MatchState;
@@ -150,7 +151,16 @@ export default function VCNVViewer({
     const customRoundLogo = customSetting?.customLogoUrl || customSetting?.logoUrl;
     const roundName = customSetting?.customName?.trim() || 'VƯỢT CHƯỚNG NGẠI VẬT';
 
-    return <RoundTitleScreen title={roundName} logoUrl={customRoundLogo} roundKey="VCNV" id="vcnv-viewer-intro" />;
+    return (
+      <div className="relative w-full h-full">
+        <RoundTitleScreen title={roundName} logoUrl={customRoundLogo} roundKey="VCNV" id="vcnv-viewer-intro" />
+        <AnimatePresence>
+          {vcnv.omh?.isOverlayVisible && (
+            <VcnvOmhOverlay matchState={matchState} opaque={opaqueOverlay} />
+          )}
+        </AnimatePresence>
+      </div>
+    );
   }
 
   return (
@@ -364,6 +374,13 @@ export default function VCNVViewer({
           </div>
         </motion.div>
       </div>
+
+      {/* OMH OVERLAY LAYERED ON TOP OF HORIZONTAL ROWS & IMAGE (never displays secretContent or answer) */}
+      <AnimatePresence>
+        {vcnv.omh?.isOverlayVisible && (
+          <VcnvOmhOverlay matchState={matchState} opaque={opaqueOverlay} />
+        )}
+      </AnimatePresence>
 
       {/* BOTTOM SECTION: CURRENT ACTIVE QUESTION SEPARATELY BELOW IMAGE AND CROSSWORD */}
       {!hideQuestionBox && vcnv.selectedRow && !vcnv.cnvSolved && !vcnv.rows[vcnv.selectedRow]?.isAnswered && (() => {

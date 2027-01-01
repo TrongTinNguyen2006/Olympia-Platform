@@ -102,6 +102,8 @@ export default function AdminView({
     sendChatMessage,
     adminAuth,
     adminCommand,
+    omhPrivateData,
+    registerRole,
     socket,
   } = useGameSocket();
 
@@ -318,8 +320,9 @@ export default function AdminView({
   useEffect(() => {
     if (socket && isConnected) {
       adminAuth(ADMIN_TOKEN, matchState?.matchCode || '');
+      registerRole('ADMIN', undefined, { sessionToken });
     }
-  }, [socket, isConnected]);
+  }, [socket, isConnected, sessionToken]);
 
   useEffect(() => {
     if (matchQuestions?.media_ngoai?.length > 0) {
@@ -360,7 +363,10 @@ export default function AdminView({
   // Fetch match questions whenever matchCode/loadedAt changes
   useEffect(() => {
     if (matchState?.matchCode && matchState.matchCode.trim()) {
-      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`)
+      const headers: Record<string, string> = {};
+      const token = sessionToken || localStorage.getItem('olympia_token');
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`, { headers })
         .then((data) => {
           if (data && data.success) {
             setMatchQuestions(data.match);
@@ -368,7 +374,7 @@ export default function AdminView({
         })
         .catch((err) => console.error('Error fetching questions in Controller:', err));
     }
-  }, [matchState?.matchCode, matchState?.loadedAt, showQuestionManager]);
+  }, [matchState?.matchCode, matchState?.loadedAt, showQuestionManager, sessionToken]);
 
   // Real-time socket updates for loaded match questions
   useEffect(() => {
@@ -580,7 +586,7 @@ export default function AdminView({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <h1 className="text-xs sm:text-sm font-black text-white tracking-tight uppercase whitespace-nowrap">
-                      GIAO DIỆN ĐIỀU KHIỂN (CONTROLLER)
+                      GIAO DIỆN ĐIỀU KHIỂN
                     </h1>
                     <HelpTip content="Trung tâm chỉ đạo và điều phối trận đấu thời gian thực. Đề thi được nạp an toàn bằng Mã đề & Mật khẩu." />
                   </div>
@@ -696,7 +702,12 @@ export default function AdminView({
                   title="Xem và xuất nhật ký trận đấu, tín hiệu chuông, điểm số chi tiết"
                 >
                   <FileText className="w-3.5 h-3.5 text-teal-400" />
-                  <span className="whitespace-nowrap">Nhật Ký {matchState?.logs?.length ? `(${matchState.logs.length})` : ''}</span>
+                  <span className="whitespace-nowrap">Nhật Ký</span>
+                  {!!matchState?.logs?.length && (
+                    <span className="px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-200 text-[10px] font-mono">
+                      {matchState.logs.length}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -785,7 +796,7 @@ export default function AdminView({
                     key={r.id}
                     type="button"
                     onClick={() => handleChangeRound(r.id)}
-                    title={isLiveDisplayed ? `${r.label} (đang hiển thị giao diện)` : r.label}
+                    title={r.label}
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
                       isActive
                         ? 'bg-gradient-to-r from-teal-500/20 to-indigo-500/20 border-teal-500 text-teal-300 shadow-sm shadow-teal-500/10'
@@ -854,7 +865,7 @@ export default function AdminView({
                 {isCurrentRoundDisplayed ? (
                   <>
                     <EyeOff className="w-3.5 h-3.5" />
-                    <span>Đang hiển thị giao diện (Bấm để ẩn)</span>
+                    <span>Đang hiển thị giao diện</span>
                   </>
                 ) : (
                   <>
@@ -881,9 +892,6 @@ export default function AdminView({
                       <h2 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider">
                         CẤU HÌNH TRẬN ĐẤU &amp; BỘ ĐỀ THI
                       </h2>
-                      <p className="text-[11px] text-slate-400">
-                        Cài đặt tên trận đấu hiển thị và nạp gói câu hỏi vào hệ thống
-                      </p>
                     </div>
                   </div>
                   {savedTournamentNotice && (
@@ -901,7 +909,6 @@ export default function AdminView({
                         <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wide">
                           Tên Cuộc Thi
                         </span>
-                        <span className="text-[10px] text-slate-400">Màn hình Thí sinh &amp; Khán giả</span>
                       </div>
 
                       <form onSubmit={handleSaveTournamentName} className="flex items-center gap-1.5">
@@ -938,7 +945,6 @@ export default function AdminView({
                           <span className="text-[11px] font-bold text-teal-300 uppercase tracking-wide">
                             Nạp Bộ Đề Thi
                           </span>
-                          <span className="text-[10px] text-slate-400">Nhập mã 6 số</span>
                         </div>
 
                         <button
@@ -958,7 +964,7 @@ export default function AdminView({
                             required
                             value={inputMatchCode}
                             onChange={(e) => setInputMatchCode(e.target.value)}
-                            placeholder="Mã đề (VD: 123456)"
+                            placeholder="Mã đề"
                             className="w-full bg-slate-950 border border-slate-700/80 focus:border-teal-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none uppercase font-mono font-bold"
                           />
                         </div>
@@ -967,7 +973,7 @@ export default function AdminView({
                             type="password"
                             value={inputMatchPassword}
                             onChange={(e) => setInputMatchPassword(e.target.value)}
-                            placeholder="Mật khẩu (mặc định 123)"
+                            placeholder="Mật khẩu"
                             className="w-full bg-slate-950 border border-slate-700/80 focus:border-teal-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none"
                           />
                         </div>
@@ -994,7 +1000,7 @@ export default function AdminView({
                     <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                       <span>Đề đang dùng:</span>
                       <span className="font-mono font-bold text-teal-300">
-                        {matchState?.matchCode || 'Mặc định (OLYMPIA26)'}
+                        {matchState?.matchCode || 'Mặc định'}
                       </span>
                     </div>
                   </div>
@@ -1012,15 +1018,8 @@ export default function AdminView({
                       <h2 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider">
                         ĐƯỜNG DẪN KẾT NỐI
                       </h2>
-                      <p className="text-[11px] text-slate-400">
-                        Bấm trực tiếp vào từng nút để sao chép đường dẫn
-                      </p>
                     </div>
                   </div>
-
-                  <span className="text-[11px] text-teal-300 bg-teal-500/10 px-2.5 py-0.5 rounded-full border border-teal-500/20 self-start sm:self-auto font-bold">
-                    ⚡ Click để tự động copy link
-                  </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -1064,9 +1063,6 @@ export default function AdminView({
                       <h2 className="text-xs sm:text-sm font-black text-white uppercase tracking-wider">
                         ÂM THANH PHÒNG CHỜ &amp; GIỚI THIỆU
                       </h2>
-                      <p className="text-[11px] text-slate-400">
-                        Nhạc hiệu, âm thanh mở màn và giới thiệu thành phần tham dự
-                      </p>
                     </div>
                   </div>
 
@@ -1115,7 +1111,12 @@ export default function AdminView({
           )}
 
           {currentRound === 'VCNV' && (
-            <VCNVPanel matchState={matchState} adminCommand={adminCommand} matchQuestions={matchQuestions} />
+            <VCNVPanel
+              matchState={matchState}
+              adminCommand={adminCommand}
+              matchQuestions={matchQuestions}
+              omhPrivateData={omhPrivateData}
+            />
           )}
 
           {currentRound === 'TANG_TOC' && (
@@ -1153,7 +1154,6 @@ export default function AdminView({
                   <Award className="w-5 h-5 text-amber-400 animate-pulse" />
                   <div>
                     <h3 className="text-sm font-bold text-white uppercase tracking-wider">ĐIỀU PHỐI TỔNG KẾT ĐIỂM SỐ</h3>
-                    <p className="text-[10px] text-slate-400">Chọn chế độ và kiểm soát tiến trình hiển thị cho MC & khán giả</p>
                   </div>
                 </div>
                 {matchState?.summary?.mode && (
@@ -1180,9 +1180,6 @@ export default function AdminView({
                       <h4 className="text-base font-black text-white group-hover:text-teal-400 transition-colors mt-3">
                         1. Tổng kết từng vòng
                       </h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                        Hiển thị điểm số xếp hạng theo thứ tự từ thấp đến cao.
-                      </p>
                     </div>
                     <span className="text-[10px] text-teal-400 font-extrabold group-hover:underline self-end">KÍCH HOẠT HIỆN THỊ →</span>
                   </button>
@@ -1198,9 +1195,6 @@ export default function AdminView({
                       <h4 className="text-base font-black text-white group-hover:text-indigo-400 transition-colors mt-3">
                         2. Bảng điểm
                       </h4>
-                      <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                        Hiển thị điểm số cố định theo thứ tự bàn thi đấu.
-                      </p>
                     </div>
                     <span className="text-[10px] text-indigo-400 font-extrabold group-hover:underline self-end">KÍCH HOẠT HIỆN THỊ →</span>
                   </button>
@@ -1420,7 +1414,7 @@ export default function AdminView({
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              Bộ đề đã được nạp và đồng bộ thời gian thực sang toàn bộ các màn hình (MC, Thí sinh, Khán giả, Bảng điểm). Đề thi cũ trong phiên đã được thay thế sạch sẽ.
+              Bộ đề đã được nạp và đồng bộ thời gian thực sang toàn bộ các màn hình. Đề thi cũ trong phiên đã được thay thế sạch sẽ.
             </p>
 
             <div className="bg-slate-950 rounded-2xl p-3.5 border border-slate-850 space-y-1.5 text-xs">
@@ -1588,11 +1582,11 @@ export default function AdminView({
               </li>
               <li className="flex items-start gap-2">
                 <Trash2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span>Gỡ và reset bộ đề thi đang nạp trên phòng thi (không xóa dữ liệu gốc trong Kho Đề).</span>
+                <span>Gỡ và reset bộ đề thi đang nạp trên phòng thi.</span>
               </li>
               <li className="flex items-start gap-2">
                 <KeyRound className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>Vô hiệu hóa toàn bộ đường dẫn web con cũ (Thí sinh, MC, Bảng điểm, Overlay, Khán giả) và cấp bộ link mới.</span>
+                <span>Vô hiệu hóa toàn bộ đường dẫn web con cũ và cấp bộ link mới.</span>
               </li>
             </ul>
 

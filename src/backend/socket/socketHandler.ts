@@ -1,10 +1,12 @@
 import { Server, Socket } from 'socket.io';
 import { GameManager } from './GameManager.js';
-import { SocketEvent, MatchDbModel, GameRound, KhoiDongState, VeDichPresetPackage, getTangTocImprovedPoints, ChinhPhucQuestion, GMDTStep } from '../../types.js';
+import { SocketEvent, MatchDbModel, GameRound, KhoiDongState, VeDichPresetPackage, getTangTocImprovedPoints, ChinhPhucQuestion, GMDTStep, VcnvOmhRuleMode } from '../../types.js';
 import fs from 'fs';
 import path from 'path';
 import { MatchModel } from '../models/Match.js';
 import { DEFAULT_MOCK_MATCH } from '../config/seedData.js';
+import { sanitizeMatchQuestionsForPublic, sanitizeMatchStateForPublic } from '../../utils/vcnvOmh.js';
+import { getSession, verifyRoleToken } from '../auth.js';
 
 const ADMIN_TOKEN = 'OLYMPIA_ADMIN_SECRET_KEY'; // Admin/MC session token
 const ROOM_PREFIX = 'match:';
@@ -71,36 +73,113 @@ function checkAndPlayKhoiDongQuestionSound(manager: GameManager) {
 
 export function setupSocketHandlers(io: Server) {
   const manager = GameManager.getInstance();
+
+  const emitOmhPrivateDataToSocket = (
+    targetSocket: Socket,
+    role: 'ADMIN' | 'MC' | 'PLAYER' | 'VIEWER' | 'OVERLAY',
+    pos: (1 | 2 | 3 | 4) | null
+  ) => {
+    if (role === 'PLAYER') {
+      const ownsSeat = Boolean(pos && manager.getMatchState().players[pos]?.socketId === targetSocket.id);
+      if (!ownsSeat) {
+        targetSocket.emit(
+          SocketEvent.VCNV_OMH_PRIVATE_DATA,
+          manager.getOmhPrivateDataForRole('VIEWER', null)
+        );
+        return;
+      }
+    }
+    targetSocket.emit(
+      SocketEvent.VCNV_OMH_PRIVATE_DATA,
+      manager.getOmhPrivateDataForRole(role, pos)
+    );
+  };
+
+  const broadcastOmhPrivateDataAll = () => {
+    for (const s of io.sockets.sockets.values()) {
+      const role = (s.data?.role as 'ADMIN' | 'MC' | 'PLAYER' | 'VIEWER' | 'OVERLAY') || 'VIEWER';
+      const pos = (s.data?.playerPosition as 1 | 2 | 3 | 4 | null) || null;
+      emitOmhPrivateDataToSocket(s, role, pos);
+    }
+  };
+
+  const broadcastPublicState = () => {
+    io.emit(SocketEvent.STATE_SYNC, sanitizeMatchStateForPublic(manager.getMatchState()));
+  };
+
   manager.onStateChange = () => {
-    io.emit(SocketEvent.STATE_SYNC, manager.getMatchState());
+    broadcastPublicState();
   };
 
   io.on(SocketEvent.CONNECTION, (socket: Socket) => {
     let currentMatchCode: string | null = null;
     let playerPosition: 1 | 2 | 3 | 4 | null = null;
+    socket.data.role = 'VIEWER';
+    socket.data.playerPosition = null;
 
     console.log(`🔌 New client socket connected: ${socket.id}`);
 
-    // Synchronize current state to newly connected client
-    socket.emit(SocketEvent.STATE_SYNC, manager.getMatchState());
+    // Synchronize current sanitized state to newly connected client
+    socket.emit(SocketEvent.STATE_SYNC, sanitizeMatchStateForPublic(manager.getMatchState()));
     const activeQuestions = manager.getMatchQuestions();
     if (activeQuestions) {
       socket.emit(SocketEvent.MATCH_QUESTIONS_UPDATED, {
         matchCode: manager.getMatchState().matchCode,
-        matchQuestions: activeQuestions
+        matchQuestions: sanitizeMatchQuestionsForPublic(activeQuestions)
       });
     }
+
+    socket.on(SocketEvent.CLIENT_REGISTER_ROLE, (data: {
+      role?: 'ADMIN' | 'MC' | 'PLAYER' | 'VIEWER' | 'OVERLAY';
+      position?: number;
+      sessionToken?: string | null;
+      roleToken?: string | null;
+    }) => {
+      const requestedRole = data?.role;
+      const alreadyPrivileged = socket.data.role === 'ADMIN' || socket.data.role === 'MC';
+
+      if (requestedRole === 'ADMIN' || requestedRole === 'MC') {
+        const hasValidSession = Boolean(data?.sessionToken && getSession(String(data.sessionToken)));
+        const hasValidRoleToken = Boolean(data?.roleToken && verifyRoleToken(String(data.roleToken), 'MC').valid);
+        if (alreadyPrivileged || hasValidSession || hasValidRoleToken) {
+          socket.data.role = requestedRole;
+        } else {
+          // Never allow unauthenticated self-promotion to ADMIN/MC
+          socket.data.role = 'VIEWER';
+          socket.data.playerPosition = null;
+        }
+      } else if (requestedRole === 'PLAYER') {
+        const candidatePos = Number(data?.position);
+        if ([1, 2, 3, 4].includes(candidatePos) && manager.getMatchState().players[candidatePos]?.socketId === socket.id) {
+          socket.data.role = 'PLAYER';
+          socket.data.playerPosition = candidatePos as 1 | 2 | 3 | 4;
+          playerPosition = socket.data.playerPosition;
+        } else if (!alreadyPrivileged) {
+          socket.data.role = 'VIEWER';
+          socket.data.playerPosition = null;
+        }
+      } else if (requestedRole === 'VIEWER' || requestedRole === 'OVERLAY') {
+        if (!alreadyPrivileged) {
+          socket.data.role = requestedRole;
+          socket.data.playerPosition = null;
+        }
+      }
+
+      emitOmhPrivateDataToSocket(socket, socket.data.role || 'VIEWER', socket.data.playerPosition || null);
+    });
 
     // --- 1. ADMIN & AUTH ACTIONS ---
 
     socket.on(SocketEvent.ADMIN_AUTH, (data: { token: string; matchCode: string }, callback: (res: { success: boolean }) => void) => {
       if (data.token === ADMIN_TOKEN) {
         currentMatchCode = data.matchCode;
+        socket.data.role = 'ADMIN';
         const roomId = `${ROOM_PREFIX}${currentMatchCode}`;
         socket.join(roomId);
         console.log(`🔑 Admin authorized for match: ${data.matchCode}`);
         callback({ success: true });
-        socket.emit(SocketEvent.STATE_SYNC, manager.getMatchState());
+        socket.emit(SocketEvent.STATE_SYNC, sanitizeMatchStateForPublic(manager.getMatchState()));
+        emitOmhPrivateDataToSocket(socket, 'ADMIN', null);
       } else {
         callback({ success: false });
       }
@@ -148,12 +227,13 @@ export function setupSocketHandlers(io: Server) {
       manager.initGame(code, matchData);
       currentMatchCode = code;
 
-      // Broadcast new state and loaded questions to everyone
-      io.emit(SocketEvent.STATE_SYNC, manager.getMatchState());
+      // Broadcast sanitized state and questions to everyone, and private OMH data to eligible sockets
+      broadcastPublicState();
       io.emit(SocketEvent.MATCH_QUESTIONS_UPDATED, {
         matchCode: code,
-        matchQuestions: manager.getMatchQuestions()
+        matchQuestions: sanitizeMatchQuestionsForPublic(manager.getMatchQuestions())
       });
+      broadcastOmhPrivateDataAll();
       console.log(`📦 Loaded Match ${code} successfully and broadcast to all.`);
     });
 
@@ -349,11 +429,14 @@ export function setupSocketHandlers(io: Server) {
       if (joinResult.success) {
         currentMatchCode = data.matchCode;
         playerPosition = data.position;
+        socket.data.role = 'PLAYER';
+        socket.data.playerPosition = data.position;
         callback({ success: true });
         
         // Broadcast update to all
         io.emit(SocketEvent.PLAYER_JOIN_SUCCESS, { position: data.position, name: data.name });
         syncStateToRoom();
+        emitOmhPrivateDataToSocket(socket, 'PLAYER', data.position);
       } else {
         callback({ success: false, error: joinResult.error });
       }
@@ -1158,10 +1241,181 @@ export function setupSocketHandlers(io: Server) {
       if (ok) {
         io.emit(SocketEvent.MATCH_QUESTIONS_UPDATED, {
           matchCode: manager.getMatchState().matchCode,
-          matchQuestions: manager.getMatchQuestions()
+          matchQuestions: sanitizeMatchQuestionsForPublic(manager.getMatchQuestions())
         });
         syncStateToRoom();
+        broadcastOmhPrivateDataAll();
       }
+    });
+
+    // --- VCNV Ô MẠO HIỂM (OMH) CONTROLS ---
+
+    socket.on(SocketEvent.VCNV_OMH_SET_RULE_MODE, (data: { mode: VcnvOmhRuleMode }) => {
+      if (data?.mode === 'TRADITIONAL' || data?.mode === 'AUCTION') {
+        manager.setVcnvOmhRuleMode(data.mode);
+        syncStateToRoom();
+        broadcastOmhPrivateDataAll();
+      }
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_SET_OVERLAY_VISIBLE, (data: { visible: boolean }) => {
+      manager.setVcnvOmhOverlayVisible(Boolean(data?.visible));
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_SET_CONTENT_VISIBLE, (data: { visible: boolean }) => {
+      manager.setVcnvOmhContentVisible(Boolean(data?.visible));
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_START, () => {
+      const res = manager.startVcnvOmh(
+        () => syncStateToRoom(),
+        () => {
+          syncStateToRoom();
+          broadcastOmhPrivateDataAll();
+        }
+      );
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể bắt đầu Ô Mạo Hiểm.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_START_ANSWER_15S, () => {
+      const res = manager.startOmhAnswer15s(
+        () => syncStateToRoom(),
+        () => {
+          syncStateToRoom();
+          broadcastOmhPrivateDataAll();
+        }
+      );
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể bắt đầu 15s trả lời OMH.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_PAUSE_TIMER, () => {
+      manager.pauseVcnvOmhTimer();
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_GRADE_ANSWER, (data: { isCorrect: boolean }) => {
+      const res = manager.gradeOmhAnswer(Boolean(data?.isCorrect));
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể chấm câu hỏi OMH.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_START_CNV_30S, () => {
+      const res = manager.startOmhCnv30s(
+        () => syncStateToRoom(),
+        () => {
+          syncStateToRoom();
+          broadcastOmhPrivateDataAll();
+        }
+      );
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể bắt đầu 30s trả lời CNV.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_AWARD_CNV, (data?: { points?: number }) => {
+      const res = manager.awardOmhCnv(data?.points !== undefined ? Number(data.points) : 120);
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể cộng điểm CNV.' });
+        return;
+      }
+      manager.playSound('Obstacle_Right');
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_WRONG_CNV, () => {
+      const res = manager.penalizeOmhWrongCnv();
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Không thể xử lý trả lời sai CNV.' });
+        return;
+      }
+      manager.playSound('Obstacle_RowWrong');
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_END, () => {
+      manager.endVcnvOmh();
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_DISMISS, () => {
+      manager.dismissVcnvOmh();
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.VCNV_OMH_RESET, () => {
+      manager.resetVcnvOmh();
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.PLAYER_OMH_BUZZ, (data?: { position?: number }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh.' });
+        return;
+      }
+      const res = manager.buzzOmhTraditional(pos);
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Bấm chuông OMH không thành công.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.PLAYER_OMH_SUBMIT_ANSWER, (data: { position?: number; answer: string }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh.' });
+        return;
+      }
+      const res = manager.submitOmhAnswer(pos, data?.answer ?? '');
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Gửi đáp án OMH không thành công.' });
+        return;
+      }
+      syncStateToRoom();
+      broadcastOmhPrivateDataAll();
+    });
+
+    socket.on(SocketEvent.PLAYER_OMH_BID, (data?: { position?: number }) => {
+      const pos = resolvePlayerPosition(data?.position);
+      if (!pos) {
+        socket.emit(SocketEvent.ERROR, { message: 'Chưa nhận diện được vị trí thí sinh.' });
+        return;
+      }
+      const res = manager.placeOmhAuctionBid(pos);
+      if (!res.success) {
+        socket.emit(SocketEvent.ERROR, { message: res.error || 'Đặt cược không thành công.' });
+        return;
+      }
+      syncStateToRoom();
     });
 
     // --- TANG TOC SPECIFIC CONTROLS ---
@@ -1938,9 +2192,7 @@ export function setupSocketHandlers(io: Server) {
     // --- CORE BROADCAST SYNC UTILITY ---
 
     function syncStateToRoom() {
-      const match = manager.getMatchState();
-      // Broadcast state to ALL connected sockets for flawless, zero-flicker real-time synchronization
-      io.emit(SocketEvent.STATE_SYNC, match);
+      broadcastPublicState();
     }
   });
 }

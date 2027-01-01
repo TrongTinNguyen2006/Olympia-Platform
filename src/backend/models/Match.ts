@@ -29,6 +29,7 @@ const VuotChuongNgaiVatSchema = new Schema({
   tu_khoa_chinh: { type: String, required: true },
   anh_goc_url: { type: String, required: true },
   so_hang_ngang: { type: Number, enum: [4, 8], default: 4 },
+  o_mao_hiem: { type: String, default: '' },
   hang_ngang: { type: [ObstacleRowSchema], required: true }
 }, { _id: false });
 

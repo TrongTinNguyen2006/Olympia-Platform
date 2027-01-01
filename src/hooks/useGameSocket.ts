@@ -1,12 +1,13 @@
 import { useEffect, useState, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { MatchState, SocketEvent, ChatMessage, GameRound } from '../types.js';
+import { MatchState, SocketEvent, ChatMessage, GameRound, VcnvOmhPrivateData } from '../types.js';
 
 const SOCKET_URL = window.location.origin; // Same origin since we run Express fullstack on port 3000
 
 export function useGameSocket() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [matchState, setMatchState] = useState<MatchState | null>(null);
+  const [omhPrivateData, setOmhPrivateData] = useState<VcnvOmhPrivateData | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -55,6 +56,11 @@ export function useGameSocket() {
     // Handle direct chat messages
     newSocket.on(SocketEvent.RECEIVE_CHAT_MESSAGE, (msg: ChatMessage) => {
       setChatMessages((prev) => [...prev, msg]);
+    });
+
+    // Handle private VCNV Ô Mạo Hiểm data
+    newSocket.on(SocketEvent.VCNV_OMH_PRIVATE_DATA, (payload: VcnvOmhPrivateData) => {
+      setOmhPrivateData(payload);
     });
 
     return () => {
@@ -112,6 +118,39 @@ export function useGameSocket() {
     }
   };
 
+  const registerRole = (
+    role: 'ADMIN' | 'MC' | 'PLAYER' | 'VIEWER' | 'OVERLAY',
+    position?: 1 | 2 | 3 | 4,
+    auth?: { sessionToken?: string | null; roleToken?: string | null }
+  ) => {
+    if (socketRef.current) {
+      socketRef.current.emit(SocketEvent.CLIENT_REGISTER_ROLE, {
+        role,
+        position,
+        sessionToken: auth?.sessionToken || undefined,
+        roleToken: auth?.roleToken || undefined,
+      });
+    }
+  };
+
+  const pressOmhBuzz = (position?: 1 | 2 | 3 | 4) => {
+    if (socketRef.current) {
+      socketRef.current.emit(SocketEvent.PLAYER_OMH_BUZZ, { position });
+    }
+  };
+
+  const submitOmhAnswer = (answer: string, position?: 1 | 2 | 3 | 4) => {
+    if (socketRef.current) {
+      socketRef.current.emit(SocketEvent.PLAYER_OMH_SUBMIT_ANSWER, { answer, position });
+    }
+  };
+
+  const placeOmhBid = (position?: 1 | 2 | 3 | 4) => {
+    if (socketRef.current) {
+      socketRef.current.emit(SocketEvent.PLAYER_OMH_BID, { position });
+    }
+  };
+
   const sendChatMessage = (sender: 'ADMIN' | 'MC', text: string) => {
     if (socketRef.current) {
       socketRef.current.emit(SocketEvent.SEND_CHAT_MESSAGE, { sender, text });
@@ -128,6 +167,7 @@ export function useGameSocket() {
   return {
     socket,
     matchState,
+    omhPrivateData,
     isConnected,
     errorMsg,
     setErrorMsg,
@@ -137,6 +177,10 @@ export function useGameSocket() {
     submitAnswer,
     pressBuzzer,
     pressBuzzerCNV,
+    registerRole,
+    pressOmhBuzz,
+    submitOmhAnswer,
+    placeOmhBid,
     sendChatMessage,
     adminCommand,
   };

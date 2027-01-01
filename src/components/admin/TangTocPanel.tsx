@@ -77,7 +77,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
       {/* HEADER SECTION */}
       <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-1.5">
-          <h2 className="text-sm font-bold text-teal-300">Tăng Tốc ({questionList.length} câu)</h2>
+          <h2 className="text-sm font-bold text-teal-300">Tăng Tốc</h2>
           <HelpTip content="Điều khiển câu hỏi Tăng tốc (không giới hạn số lượng), đếm ngược thời gian và chấm điểm theo thời gian gửi (Truyền thống) hoặc thứ tự bấm chuông (Cải tiến)." />
         </div>
 
@@ -101,7 +101,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Cải Tiến (Chuông)
+            Cải Tiến
           </button>
         </div>
 
@@ -213,9 +213,6 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
               <div className="flex items-center justify-between">
                 <div>
                   <strong className="text-xs font-bold text-white block">Hiển thị Ảnh/Video cùng lúc</strong>
-                  <p className="text-[9px] text-slate-500 leading-normal max-w-[160px]">
-                    Tắt đi sẽ hiển thị logo cuộc thi khi câu hỏi hiển thị cho đến khi lật mở đáp án/giải thích.
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -226,7 +223,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                       : 'bg-slate-900 border-slate-800 text-slate-400'
                   }`}
                 >
-                  {tangToc?.showMedia !== false ? 'BẬT (Mặc định)' : 'TẮT (Hiện Logo)'}
+                  {tangToc?.showMedia !== false ? 'BẬT' : 'TẮT'}
                 </button>
               </div>
             </div>
@@ -234,7 +231,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
 
           <div className="space-y-2.5 pt-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {mode === 'TRADITIONAL' ? 'Kích Hoạt Đếm Ngược (Chọn mức thời gian):' : 'Kích Hoạt Đếm Ngược (Cải Tiến):'}
+              Kích Hoạt Đếm Ngược:
             </span>
             
             {mode === 'TRADITIONAL' ? (
@@ -267,7 +264,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                   }`}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  BẮT ĐẦU ({currentCaiTienQ?.loai_cau_hoi === 4 ? 40 : 30}s)
+                  BẮT ĐẦU
                 </button>
 
                 <button
@@ -294,9 +291,6 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
               <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">2. Kết Quả Thu Được & Chấm Điểm:</h3>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
-                    Bấm trực tiếp vào dòng của thí sinh để chọn đáp án ĐÚNG (chuyển màu vàng).
-                  </p>
                 </div>
                 
                 <button
@@ -416,7 +410,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                   className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-xl transition-all shadow-lg shadow-amber-400/20 cursor-pointer flex items-center gap-1.5 uppercase tracking-wider"
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
-                  Chấm điểm (40 - 30 - 20 - 10đ)
+                  Chấm điểm
                 </button>
               </div>
             </div>
@@ -442,7 +436,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                         <Bell className="w-5 h-5 fill-current" />
                       </div>
                       <div className="min-w-0">
-                        <span className="text-[10px] font-black uppercase text-amber-300 block">Bấm chuông nhanh nhất (Bàn {buzzedPos}):</span>
+                        <span className="text-[10px] font-black uppercase text-amber-300 block">Bấm chuông nhanh nhất:</span>
                         <strong className="text-lg text-white block font-black truncate">
                           {buzzedPlayerObj?.name || `Bàn số ${buzzedPos}`}
                         </strong>
@@ -452,7 +446,7 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                       <span className="text-xs font-bold text-amber-300 block">
                         Gợi ý số {(tangToc?.buzzedHintIndex ?? 0) + 1}
                         <span className="ml-1 text-emerald-400 font-extrabold">
-                          (+{getTangTocImprovedPoints(tangToc?.buzzedHintIndex ?? 0, currentCaiTienQ?.loai_cau_hoi || 3)}đ)
+                          +{getTangTocImprovedPoints(tangToc?.buzzedHintIndex ?? 0, currentCaiTienQ?.loai_cau_hoi || 3)}đ
                         </span>
                       </span>
                     </div>
@@ -465,13 +459,13 @@ export default function TangTocPanel({ matchState, adminCommand, matchQuestions 
                       className="py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1"
                     >
                       <Check className="w-4 h-4 stroke-[3]" />
-                      TRẢ LỜI ĐÚNG (+{getTangTocImprovedPoints(tangToc?.buzzedHintIndex ?? 0, currentCaiTienQ?.loai_cau_hoi || 3)}đ)
+                      TRẢ LỜI ĐÚNG
                     </button>
                     <button
                       onClick={() => adminCommand(SocketEvent.TANG_TOC_GRADE_IMPROVED, { isCorrect: false })}
                       className="py-2.5 bg-rose-500 hover:bg-rose-400 text-white font-black text-xs rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center gap-1"
                     >
-                      TRẢ LỜI SAI (MẤT LƯỢT)
+                      TRẢ LỜI SAI
                     </button>
                   </div>
                 </div>

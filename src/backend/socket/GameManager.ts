@@ -35,9 +35,25 @@ import {
   DauTriEndRule,
   DauTriStage,
   GameLogEntry,
-  RoundCustomSetting
+  RoundCustomSetting,
+  VcnvOmhPrivateData,
+  VcnvOmhRuleMode
 } from '../../types.js';
 import { toggleRoundDisplayState } from '../../utils/roundDisplay.js';
+import {
+  OMH_AUCTION_BID_STEP,
+  OMH_AUCTION_COOLDOWN_MS,
+  OMH_AUCTION_MIN_BID,
+  OMH_AUCTION_SECONDS,
+  OMH_TRAD_ANSWER_SECONDS,
+  OMH_TRAD_BUZZ_SECONDS,
+  OMH_TRAD_CNV_THINK_SECONDS,
+  OMH_TRAD_DEFAULT_REWARD,
+  calculateOmhWrongCnvPenalty,
+  canPlayerBidOmh,
+  createInitialOmhState,
+  getNextOmhBidAmount
+} from '../../utils/vcnvOmh.js';
 
 export function shuffleArray<T>(arr: T[]): T[] {
   const res = [...arr];
@@ -450,6 +466,7 @@ export class GameManager {
   private dauTriOverallTimerInterval: NodeJS.Timeout | null = null;
   private dauTriBonusTimerInterval: NodeJS.Timeout | null = null;
   private chinhPhucAutoHideTimer: NodeJS.Timeout | null = null;
+  private omhTimerInterval: NodeJS.Timeout | null = null;
   private timerStartTime: number = 0; // Absolute timestamp when timer started
   private timerSecondsRemaining: number = 0;
   private timerTotalDuration: number = 0;
@@ -545,7 +562,8 @@ export class GameManager {
         cnvSolved: false,
         cnvWinnerPosition: null,
         cnvBuzzedPlayers: [],
-        cnvBlockedPlayers: []
+        cnvBlockedPlayers: [],
+        omh: createInitialOmhState('TRADITIONAL')
       },
 
       tang_toc: {
@@ -747,10 +765,12 @@ export class GameManager {
 
     const activeCnv = this.matchQuestions?.vuot_chuong_ngai_vat;
     const soHN = activeCnv?.so_hang_ngang === 8 || activeCnv?.hang_ngang?.length === 8 ? 8 : 4;
+    this.stopOmhTimer();
     this.state.vcnv.selectedCnvIndex = 0;
     this.state.vcnv.soHangNgang = soHN;
     this.state.vcnv.scoringMode = 'TRADITIONAL';
     this.state.vcnv.redCells = {};
+    this.state.vcnv.omh = createInitialOmhState(this.state.vcnv.omh?.ruleMode || 'TRADITIONAL');
     this.state.vcnv.rows = {};
     const rowCount = soHN === 8 ? 8 : 5;
     for (let i = 1; i <= rowCount; i++) {
@@ -1554,6 +1574,17 @@ export class GameManager {
       return { success: false, error: 'Bạn đã trả lời sai chướng ngại vật trước đó và bị loại!' };
     }
 
+    // Respect active visible OMH phases
+    const omh = this.state.vcnv.omh;
+    if (omh && omh.isOverlayVisible && !omh.isDismissed) {
+      if (omh.phase === 'TRAD_WAIT_BUZZ' || omh.phase === 'TRAD_ANSWERING' || omh.phase === 'TRAD_GRADING' || omh.phase === 'AUCTION_BIDDING') {
+        return { success: false, error: 'Đang diễn ra Ô Mạo Hiểm! Vui lòng hoàn tất OMH trước khi bấm chuông CNV.' };
+      }
+      if (omh.phase === 'TRAD_CNV_THINK' && omh.selectedPlayer && omh.selectedPlayer !== position) {
+        return { success: false, error: 'Đang trong 30 giây trả lời CNV của thí sinh tham gia Ô Mạo Hiểm.' };
+      }
+    }
+
     if (this.state.vcnv.cnvBuzzedPlayers.some(p => p.position === position)) {
       return { success: false, error: 'Bạn đã bấm chuông chướng ngại vật rồi!' };
     }
@@ -1573,12 +1604,19 @@ export class GameManager {
 
     this.playSound('Obstacle_Buzz');
 
+    if (omh && omh.phase === 'TRAD_CNV_THINK' && omh.selectedPlayer === position) {
+      omh.buzzedForCnvInOmh = true;
+      this.pauseOmhTimer();
+    }
+
     this.addLog({
       round: 'VCNV',
       player: position,
       type: 'BUZZER',
       action: 'Bấm chuông trả lời CNV',
-      detail: `Thí sinh bấm chuông giành quyền trả lời Chướng ngại vật`
+      detail: omh?.phase === 'TRAD_CNV_THINK'
+        ? 'Thí sinh bấm chuông trả lời CNV trong lượt Ô Mạo Hiểm'
+        : 'Thí sinh bấm chuông giành quyền trả lời Chướng ngại vật'
     });
 
     // Pause game timer
@@ -1679,6 +1717,7 @@ export class GameManager {
     }
 
     this.stopTimer();
+    this.stopOmhTimer();
     this.resetTimer();
     this.lockBuzzer();
     this.state.vcnv = {
@@ -1698,18 +1737,544 @@ export class GameManager {
       scoringMode: this.state.vcnv.scoringMode || 'TRADITIONAL',
       redCells: {},
       isLast15sRunning: false,
-      isLast15sStarted: false
+      isLast15sStarted: false,
+      omh: createInitialOmhState(this.state.vcnv.omh?.ruleMode || 'TRADITIONAL')
     };
     return true;
   }
 
   public resetAllMatchState(): void {
     this.stopTimer();
+    this.stopOmhTimer();
     this.stopAllSounds();
     this.matchQuestions = null;
     this.state = this.getInitialState();
     this.state.matchCode = '';
     this.state.loadedAt = 0;
+  }
+
+  // --- 3.2b VCNV: Ô MẠO HIỂM (OMH) ---
+
+  private ensureOmhState() {
+    if (!this.state.vcnv.omh) {
+      this.state.vcnv.omh = createInitialOmhState('TRADITIONAL');
+    }
+    return this.state.vcnv.omh;
+  }
+
+  public getActiveCnvOmhContent(): string {
+    const active = this.matchQuestions?.vuot_chuong_ngai_vat;
+    return String(active?.o_mao_hiem ?? '').trim();
+  }
+
+  public getOmhPrivateDataForRole(
+    role: 'ADMIN' | 'MC' | 'PLAYER' | 'VIEWER' | 'OVERLAY',
+    playerPosition: (1 | 2 | 3 | 4) | null
+  ): VcnvOmhPrivateData {
+    const omh = this.ensureOmhState();
+    const cnvIndex = this.state.vcnv.selectedCnvIndex ?? 0;
+    const base: VcnvOmhPrivateData = {
+      cnvIndex,
+      phase: omh.phase,
+      ruleMode: omh.ruleMode,
+      contentVisible: Boolean(omh.contentVisible),
+      selectedPlayer: omh.selectedPlayer,
+      auctionWinner: omh.auctionWinner
+    };
+
+    if (role === 'ADMIN' || role === 'MC') {
+      return {
+        ...base,
+        secretContent: omh.secretContent || this.getActiveCnvOmhContent(),
+        answer: omh.answer
+      };
+    }
+
+    if (role === 'PLAYER' && playerPosition) {
+      const canSeeTradSecret =
+        omh.ruleMode === 'TRADITIONAL' &&
+        omh.selectedPlayer === playerPosition &&
+        Boolean(omh.contentVisible) &&
+        ['TRAD_ANSWERING', 'TRAD_GRADING', 'TRAD_CNV_THINK'].includes(omh.phase);
+      const canSeeAuctionSecret =
+        omh.ruleMode === 'AUCTION' &&
+        omh.auctionWinner === playerPosition &&
+        Boolean(omh.contentVisible) &&
+        omh.phase === 'AUCTION_WON';
+
+      return {
+        ...base,
+        secretContent: canSeeTradSecret || canSeeAuctionSecret ? (omh.secretContent || this.getActiveCnvOmhContent()) : undefined,
+        answer: canSeeTradSecret ? omh.answer : undefined
+      };
+    }
+
+    return base;
+  }
+
+  public stopOmhTimer(): void {
+    if (this.omhTimerInterval) {
+      clearInterval(this.omhTimerInterval);
+      this.omhTimerInterval = null;
+    }
+    if (this.state.vcnv.omh) {
+      this.state.vcnv.omh.isTimerRunning = false;
+    }
+  }
+
+  private pauseOmhTimer(): void {
+    if (this.omhTimerInterval) {
+      clearInterval(this.omhTimerInterval);
+      this.omhTimerInterval = null;
+    }
+    if (this.state.vcnv.omh) {
+      this.state.vcnv.omh.isTimerRunning = false;
+    }
+  }
+
+  private startOmhTimer(seconds: number, onTick: () => void, onComplete: () => void): void {
+    this.stopOmhTimer();
+    const omh = this.ensureOmhState();
+    const endAt = Date.now() + seconds * 1000;
+    omh.timerTotal = seconds;
+    omh.timerSeconds = seconds;
+    omh.isTimerRunning = true;
+
+    this.omhTimerInterval = setInterval(() => {
+      const remainingMs = Math.max(0, endAt - Date.now());
+      const remainingSec = Math.ceil(remainingMs / 1000);
+      if (remainingSec !== omh.timerSeconds) {
+        omh.timerSeconds = remainingSec;
+        onTick();
+      }
+      if (remainingMs <= 0) {
+        this.stopOmhTimer();
+        omh.timerSeconds = 0;
+        onComplete();
+      }
+    }, 100);
+  }
+
+  public pauseVcnvOmhTimer(): void {
+    this.pauseOmhTimer();
+  }
+
+  public setVcnvOmhRuleMode(mode: VcnvOmhRuleMode): void {
+    this.stopOmhTimer();
+    const keepOverlay = Boolean(this.state.vcnv.omh?.isOverlayVisible);
+    this.state.vcnv.omh = {
+      ...createInitialOmhState(mode),
+      isOverlayVisible: keepOverlay,
+    };
+  }
+
+  public setVcnvOmhOverlayVisible(visible: boolean): void {
+    if (!visible) {
+      this.endVcnvOmh();
+      return;
+    }
+    const omh = this.ensureOmhState();
+    omh.isOverlayVisible = true;
+    omh.isDismissed = false;
+  }
+
+  public setVcnvOmhContentVisible(visible: boolean): void {
+    const omh = this.ensureOmhState();
+    omh.contentVisible = Boolean(visible);
+    if (visible && !omh.secretContent) {
+      omh.secretContent = this.getActiveCnvOmhContent();
+    }
+  }
+
+  public endVcnvOmh(): void {
+    this.stopOmhTimer();
+    const currentMode = this.state.vcnv.omh?.ruleMode || 'TRADITIONAL';
+    this.state.vcnv.omh = {
+      ...createInitialOmhState(currentMode),
+      isOverlayVisible: false,
+      contentVisible: false,
+      isDismissed: true,
+    };
+    this.addLog({
+      round: 'VCNV',
+      type: 'ROUND',
+      action: 'Kết thúc Ô Mạo Hiểm',
+      detail: 'Tắt giao diện Ô Mạo Hiểm và tiếp tục vòng VCNV bình thường'
+    });
+  }
+
+  public resetVcnvOmh(): void {
+    this.stopOmhTimer();
+    const currentMode = this.state.vcnv.omh?.ruleMode || 'TRADITIONAL';
+    const keepOverlay = Boolean(this.state.vcnv.omh?.isOverlayVisible);
+    this.state.vcnv.omh = {
+      ...createInitialOmhState(currentMode),
+      isOverlayVisible: keepOverlay,
+    };
+  }
+
+  public dismissVcnvOmh(): void {
+    this.endVcnvOmh();
+  }
+
+  public startVcnvOmh(onTick: () => void, onPhaseChange: () => void): { success: boolean; error?: string } {
+    if (this.state.vcnv.cnvSolved) {
+      return { success: false, error: 'Chướng ngại vật đã được giải.' };
+    }
+    const omh = this.ensureOmhState();
+    const ruleMode = omh.ruleMode || 'TRADITIONAL';
+    const secretContent = this.getActiveCnvOmhContent();
+    this.pauseTimer();
+
+    if (ruleMode === 'TRADITIONAL') {
+      this.state.vcnv.omh = {
+        ...createInitialOmhState('TRADITIONAL'),
+        phase: 'TRAD_WAIT_BUZZ',
+        isOverlayVisible: true,
+        contentVisible: false,
+        isDismissed: false,
+        secretContent
+      };
+      this.addLog({
+        round: 'VCNV',
+        type: 'ROUND',
+        action: 'Mở Ô Mạo Hiểm (Truyền thống)',
+        detail: 'Bắt đầu 5 giây chờ thí sinh bấm chuông giành Ô Mạo Hiểm'
+      });
+      this.startOmhTimer(
+        OMH_TRAD_BUZZ_SECONDS,
+        onTick,
+        () => {
+          const cur = this.ensureOmhState();
+          if (cur.phase === 'TRAD_WAIT_BUZZ') {
+            cur.phase = 'TRAD_DISAPPEARED';
+            cur.isOverlayVisible = false;
+            cur.contentVisible = false;
+            cur.isDismissed = true;
+            this.addLog({
+              round: 'VCNV',
+              type: 'ROUND',
+              action: 'Ô Mạo Hiểm biến mất',
+              detail: 'Hết 5 giây không có thí sinh bấm chuông'
+            });
+            onPhaseChange();
+          }
+        }
+      );
+      return { success: true };
+    } else {
+      this.state.vcnv.omh = {
+        ...createInitialOmhState('AUCTION'),
+        phase: 'AUCTION_BIDDING',
+        isOverlayVisible: true,
+        contentVisible: false,
+        isDismissed: false,
+        minBid: OMH_AUCTION_MIN_BID,
+        bidStep: OMH_AUCTION_BID_STEP,
+        secretContent
+      };
+      this.addLog({
+        round: 'VCNV',
+        type: 'ROUND',
+        action: 'Mở Ô Mạo Hiểm (Đấu giá)',
+        detail: 'Bắt đầu 15 giây đấu giá (sàn 10đ, bước +5đ, khóa 1s mỗi lần bấm)'
+      });
+      this.startOmhTimer(
+        OMH_AUCTION_SECONDS,
+        onTick,
+        () => {
+          const cur = this.ensureOmhState();
+          if (cur.phase !== 'AUCTION_BIDDING') return;
+          if (!cur.highestBidder || cur.currentHighestBid <= 0) {
+            cur.phase = 'AUCTION_NO_BID';
+            cur.isOverlayVisible = false;
+            cur.contentVisible = false;
+            cur.isDismissed = true;
+            this.addLog({
+              round: 'VCNV',
+              type: 'ROUND',
+              action: 'Kết thúc đấu giá OMH',
+              detail: 'Không có thí sinh nào đặt cược'
+            });
+          } else {
+            const winnerPos = cur.highestBidder;
+            const winBid = cur.currentHighestBid;
+            const winner = this.state.players[winnerPos];
+            if (winner) {
+              winner.score -= winBid;
+            }
+            cur.phase = 'AUCTION_WON';
+            cur.auctionWinner = winnerPos;
+            cur.winningBidAmount = winBid;
+            cur.isOverlayVisible = true;
+            cur.contentVisible = false;
+            this.addLog({
+              round: 'VCNV',
+              player: winnerPos,
+              type: 'SCORE',
+              action: 'Thắng đấu giá Ô Mạo Hiểm',
+              detail: `Đặt cược ${winBid} điểm — chờ điều khiển bật nội dung bí mật`,
+              scoreDelta: -winBid,
+              scoreAfter: winner?.score
+            });
+          }
+          onPhaseChange();
+        }
+      );
+      return { success: true };
+    }
+  }
+
+  public buzzOmhTraditional(position: 1 | 2 | 3 | 4): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    if (this.state.vcnv.cnvSolved) {
+      return { success: false, error: 'Chướng ngại vật đã được giải.' };
+    }
+    if (this.state.vcnv.cnvBlockedPlayers?.includes(position)) {
+      return { success: false, error: 'Bạn đã bị loại khỏi CNV này.' };
+    }
+    if (omh.ruleMode !== 'TRADITIONAL' || omh.phase !== 'TRAD_WAIT_BUZZ') {
+      return { success: false, error: 'Hiện không trong thời gian bấm chuông Ô Mạo Hiểm.' };
+    }
+
+    this.stopOmhTimer();
+    omh.selectedPlayer = position;
+    omh.phase = 'TRAD_ANSWERING';
+    omh.isOverlayVisible = true;
+    omh.contentVisible = false;
+    omh.answer = '';
+    omh.isAnswerSubmitted = false;
+    omh.answerGraded = null;
+    omh.timerTotal = OMH_TRAD_ANSWER_SECONDS;
+    omh.timerSeconds = OMH_TRAD_ANSWER_SECONDS;
+    omh.isTimerRunning = false;
+    omh.secretContent = this.getActiveCnvOmhContent();
+
+    this.addLog({
+      round: 'VCNV',
+      player: position,
+      type: 'BUZZER',
+      action: 'Giành quyền Ô Mạo Hiểm',
+      detail: 'Thí sinh bấm chuông nhanh nhất — chờ điều khiển mở nội dung và tính giờ'
+    });
+    return { success: true };
+  }
+
+  public startOmhAnswer15s(onTick: () => void, onPhaseChange: () => void): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    if (omh.ruleMode !== 'TRADITIONAL' || !omh.selectedPlayer) {
+      return { success: false, error: 'Chưa có thí sinh giành quyền Ô Mạo Hiểm.' };
+    }
+    if (omh.phase !== 'TRAD_ANSWERING' && omh.phase !== 'TRAD_GRADING') {
+      return { success: false, error: 'Hiện không thể bắt đầu đếm giờ 15s trả lời OMH.' };
+    }
+    omh.phase = 'TRAD_ANSWERING';
+    this.addLog({
+      round: 'VCNV',
+      player: omh.selectedPlayer,
+      type: 'ROUND',
+      action: 'Bắt đầu 15s trả lời câu hỏi OMH',
+      detail: 'Đếm ngược 15 giây nhập đáp án câu hỏi Ô Mạo Hiểm'
+    });
+    this.startOmhTimer(
+      OMH_TRAD_ANSWER_SECONDS,
+      onTick,
+      () => {
+        const cur = this.ensureOmhState();
+        if (cur.phase === 'TRAD_ANSWERING') {
+          cur.phase = 'TRAD_GRADING';
+          onPhaseChange();
+        }
+      }
+    );
+    return { success: true };
+  }
+
+  public submitOmhAnswer(position: 1 | 2 | 3 | 4, answer: string): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    if (omh.ruleMode !== 'TRADITIONAL' || omh.phase !== 'TRAD_ANSWERING') {
+      return { success: false, error: 'Hiện không trong thời gian trả lời câu hỏi OMH.' };
+    }
+    if (omh.selectedPlayer !== position) {
+      return { success: false, error: 'Chỉ thí sinh đang tham gia Ô Mạo Hiểm mới được gửi đáp án.' };
+    }
+    const trimmed = String(answer ?? '').trim().toUpperCase();
+    if (!trimmed) {
+      return { success: false, error: 'Vui lòng nhập đáp án trước khi gửi.' };
+    }
+    omh.answer = trimmed;
+    omh.isAnswerSubmitted = true;
+    omh.phase = 'TRAD_GRADING';
+    this.stopOmhTimer();
+    this.addLog({
+      round: 'VCNV',
+      player: position,
+      type: 'ANSWER',
+      action: 'Gửi đáp án Ô Mạo Hiểm',
+      detail: 'Đã nhận đáp án (giữ kín với khán giả và thí sinh khác)'
+    });
+    return { success: true };
+  }
+
+  public gradeOmhAnswer(isCorrect: boolean): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    if (omh.ruleMode !== 'TRADITIONAL' || !omh.selectedPlayer) {
+      return { success: false, error: 'Không có câu trả lời OMH để chấm.' };
+    }
+    if (omh.phase !== 'TRAD_ANSWERING' && omh.phase !== 'TRAD_GRADING' && omh.phase !== 'TRAD_CNV_THINK') {
+      return { success: false, error: 'Trạng thái OMH hiện tại không thể chấm câu hỏi phụ.' };
+    }
+
+    omh.answerGraded = isCorrect ? 'CORRECT' : 'INCORRECT';
+    this.addLog({
+      round: 'VCNV',
+      player: omh.selectedPlayer,
+      type: 'ANSWER',
+      action: isCorrect ? 'Chấm câu OMH: Đúng' : 'Chấm câu OMH: Sai',
+      detail: 'Không công bố đáp án và không cộng/trừ điểm'
+    });
+    return { success: true };
+  }
+
+  public startOmhCnv30s(onTick: () => void, onPhaseChange: () => void): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    if (omh.ruleMode !== 'TRADITIONAL' || !omh.selectedPlayer) {
+      return { success: false, error: 'Chưa có thí sinh tham gia Ô Mạo Hiểm.' };
+    }
+    omh.phase = 'TRAD_CNV_THINK';
+    omh.buzzedForCnvInOmh = false;
+    this.addLog({
+      round: 'VCNV',
+      player: omh.selectedPlayer,
+      type: 'ROUND',
+      action: 'Bắt đầu 30s trả lời CNV (OMH)',
+      detail: 'Thí sinh có 30 giây suy nghĩ và bấm chuông trả lời CNV'
+    });
+    this.startOmhTimer(
+      OMH_TRAD_CNV_THINK_SECONDS,
+      onTick,
+      () => {
+        const cur = this.ensureOmhState();
+        if (cur.phase === 'TRAD_CNV_THINK' && !cur.buzzedForCnvInOmh) {
+          cur.phase = 'TRAD_FINISHED';
+          cur.isOverlayVisible = false;
+          cur.contentVisible = false;
+          cur.isDismissed = true;
+          this.addLog({
+            round: 'VCNV',
+            player: cur.selectedPlayer || undefined,
+            type: 'ROUND',
+            action: 'Hết 30s suy nghĩ CNV (OMH)',
+            detail: 'Thí sinh không bấm chuông trả lời CNV; phần thi tiếp tục bình thường'
+          });
+          onPhaseChange();
+        }
+      }
+    );
+    return { success: true };
+  }
+
+  public awardOmhCnv(points: number = OMH_TRAD_DEFAULT_REWARD): { success: boolean; error?: string } {
+    const omh = this.ensureOmhState();
+    const pos = omh.selectedPlayer;
+    if (!pos) return { success: false, error: 'Chưa có thí sinh tham gia OMH.' };
+    const safePts = Number.isFinite(points) ? points : OMH_TRAD_DEFAULT_REWARD;
+    this.stopOmhTimer();
+    this.awardObstacle(pos, safePts);
+    omh.phase = 'TRAD_FINISHED';
+    omh.isOverlayVisible = false;
+    omh.contentVisible = false;
+    omh.isDismissed = true;
+    return { success: true };
+  }
+
+  public penalizeOmhWrongCnv(): { success: boolean; penalty: number; error?: string } {
+    const omh = this.ensureOmhState();
+    const pos = omh.selectedPlayer;
+    if (!pos) return { success: false, penalty: 0, error: 'Chưa có thí sinh tham gia OMH.' };
+    const player = this.state.players[pos];
+    const penalty = player ? calculateOmhWrongCnvPenalty(player.score) : 0;
+    if (player && penalty > 0) {
+      player.score -= penalty;
+    }
+
+    this.stopOmhTimer();
+    if (!this.state.vcnv.cnvBlockedPlayers) {
+      this.state.vcnv.cnvBlockedPlayers = [];
+    }
+    if (!this.state.vcnv.cnvBlockedPlayers.includes(pos)) {
+      this.state.vcnv.cnvBlockedPlayers.push(pos);
+    }
+    if (this.state.vcnv.cnvBuzzedPlayers) {
+      this.state.vcnv.cnvBuzzedPlayers = this.state.vcnv.cnvBuzzedPlayers.filter((p) => p.position !== pos);
+    } else {
+      this.state.vcnv.cnvBuzzedPlayers = [];
+    }
+    if (this.state.vcnv.cnvBuzzedPlayers.length > 0) {
+      this.state.vcnv.cnvBuzzedPlayer = this.state.vcnv.cnvBuzzedPlayers[0].position;
+      this.state.vcnv.cnvBuzzedTimestamp = this.state.vcnv.cnvBuzzedPlayers[0].timestamp;
+    } else {
+      this.state.vcnv.cnvBuzzedPlayer = null;
+      this.state.vcnv.cnvBuzzedTimestamp = null;
+    }
+
+    omh.phase = 'TRAD_FINISHED';
+    omh.isOverlayVisible = false;
+    omh.contentVisible = false;
+    omh.isDismissed = true;
+
+    this.addLog({
+      round: 'VCNV',
+      player: pos,
+      type: 'SCORE',
+      action: 'Trả lời sai CNV (OMH)',
+      detail: `Bị loại khỏi CNV này và mất nửa số điểm đang có (-${penalty} điểm)`,
+      scoreDelta: -penalty,
+      scoreAfter: player?.score
+    });
+    return { success: true, penalty };
+  }
+
+  public placeOmhAuctionBid(position: 1 | 2 | 3 | 4): { success: boolean; error?: string; bidAmount?: number } {
+    const omh = this.ensureOmhState();
+    const player = this.state.players[position];
+    if (!player) return { success: false, error: 'Không tìm thấy thí sinh.' };
+
+    const now = Date.now();
+    const check = canPlayerBidOmh({
+      phase: omh.phase,
+      playerScore: player.score,
+      currentHighestBid: omh.currentHighestBid,
+      cooldownUntilMs: omh.bidCooldownUntil?.[position] ?? 0,
+      nowMs: now,
+      isBlockedFromCnv: Boolean(this.state.vcnv.cnvBlockedPlayers?.includes(position)),
+      isCnvSolved: this.state.vcnv.cnvSolved
+    });
+
+    if (!check.allowed) {
+      return { success: false, error: check.reason || 'Không thể đặt cược.' };
+    }
+
+    const bidAmount = getNextOmhBidAmount(omh.currentHighestBid);
+    omh.currentHighestBid = bidAmount;
+    omh.highestBidder = position;
+    omh.bidCooldownUntil = {
+      ...(omh.bidCooldownUntil || {}),
+      [position]: now + OMH_AUCTION_COOLDOWN_MS
+    };
+    omh.bidHistory = [
+      { position, amount: bidAmount, timestamp: now },
+      ...(omh.bidHistory || [])
+    ].slice(0, 20);
+
+    this.addLog({
+      round: 'VCNV',
+      player: position,
+      type: 'BUZZER',
+      action: 'Đặt cược Ô Mạo Hiểm',
+      detail: `Đưa ra mức cược ${bidAmount} điểm`
+    });
+    return { success: true, bidAmount };
   }
 
   public penalizeObstacleSpecific(position: 1 | 2 | 3 | 4): void {

@@ -298,3 +298,39 @@ test('buildStyledTemplateWorkbook produces exact 13 blank styled sheets readable
   assert.equal(dtbSheet?.getCell('D2').value, null);
 });
 
+test('VCNV Ô Mạo Hiểm (OMH) round-trips in flat sheet, visual stacked block, and styled .xlsx template', async () => {
+  // 1. Flat sheet
+  const flatRows = [
+    ['Mã CNV', 'Từ Khóa Chính', 'Ảnh Nền Gốc URL', 'Số HN (4/8)', 'ID Hàng Ngang', 'Câu Hỏi Gợi Ý', 'Đáp Án', 'Số Ký Tự', 'Đường Dẫn Media (URL)', 'Loại Media (image/audio/video)', 'Ô Mạo Hiểm'],
+    ['CNV_A', 'SÃO PAULO', 'https://example.com/a.jpg', 4, 1, 'H1', 'A', 1, '', 'image', 'Câu hỏi OMH bí mật A'],
+    ['CNV_A', '', '', '', 2, 'H2', 'B', 1, '', 'image', ''],
+    ['CNV_B', 'HÀ NỘI', 'https://example.com/b.jpg', 4, 1, 'Q1', 'C', 1, '', 'image', 'Thông tin đấu giá bí mật B']
+  ];
+  const parsedFlat = parseVcnvSheetRows(flatRows);
+  assert.equal(parsedFlat.length, 2);
+  assert.equal(parsedFlat[0].o_mao_hiem, 'Câu hỏi OMH bí mật A');
+  assert.equal(parsedFlat[1].o_mao_hiem, 'Thông tin đấu giá bí mật B');
+
+  const reimportedFlat = parseVcnvSheetRows(buildVcnvSheetAoa(parsedFlat));
+  assert.equal(reimportedFlat[0].o_mao_hiem, 'Câu hỏi OMH bí mật A');
+  assert.equal(reimportedFlat[1].o_mao_hiem, 'Thông tin đấu giá bí mật B');
+
+  // 2. Visual template block filled in
+  const wb = buildStyledTemplateWorkbook();
+  const ws = wb.getWorksheet('Vượt Chướng Ngại Vật')!;
+  assert.equal(ws.getCell('A4').value, 'Ô Mạo Hiểm');
+  ws.getCell('B1').value = 'TRƯỜNG SA';
+  ws.getCell('B3').value = 4;
+  ws.getCell('B4').value = 'Gợi ý bí mật về quần đảo phía Đông';
+  ws.getCell('B6').value = 'Hàng 1?';
+  ws.getCell('C6').value = 'BIEN';
+
+  const buf = await wb.xlsx.writeBuffer();
+  const parsedWb = XLSX.read(buf, { type: 'buffer' });
+  const aoa: any[][] = XLSX.utils.sheet_to_json(parsedWb.Sheets['Vượt Chướng Ngại Vật'], { header: 1 });
+  const parsedVisual = parseVcnvSheetRows(aoa);
+  assert.equal(parsedVisual.length, 1);
+  assert.equal(parsedVisual[0].tu_khoa_chinh, 'TRƯỜNG SA');
+  assert.equal(parsedVisual[0].o_mao_hiem, 'Gợi ý bí mật về quần đảo phía Đông');
+  assert.equal(parsedVisual[0].hang_ngang[0].dap_an, 'BIEN');
+});

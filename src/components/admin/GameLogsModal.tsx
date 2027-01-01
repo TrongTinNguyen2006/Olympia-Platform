@@ -186,9 +186,6 @@ export default function GameLogsModal({ isOpen, onClose, matchState, adminComman
                   {logs.length} sự kiện
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Ghi nhận chi tiết điểm số, tiếng chuông bấm, câu trả lời và đúng/sai của thí sinh mọi vòng thi
-              </p>
             </div>
           </div>
 
@@ -305,7 +302,7 @@ export default function GameLogsModal({ isOpen, onClose, matchState, adminComman
                 title="Tải về bảng tính Excel / CSV"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Tải CSV (Excel)</span>
+                <span>Tải CSV</span>
               </button>
 
               <button

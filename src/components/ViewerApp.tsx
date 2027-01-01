@@ -151,7 +151,7 @@ export default function ViewerApp() {
 
   React.useEffect(() => {
     if (matchState?.matchCode && matchState.matchCode.trim()) {
-      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`)
+      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}&view=public`)
         .then((data) => {
           if (data && data.success) {
             setMatchQuestions(data.match);

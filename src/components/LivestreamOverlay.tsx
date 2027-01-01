@@ -3,11 +3,12 @@ import { useGameSocket } from '../hooks/useGameSocket.js';
 import { useSoundEngine } from '../hooks/useSoundEngine.js';
 import { SocketEvent, MatchState, getTangTocImprovedPoints } from '../types.js';
 import { motion, AnimatePresence } from 'motion/react';
-import { Award, Bell, Clock, Star, Zap, Volume2, CheckCircle } from 'lucide-react';
+import { Award, Bell, Clock, Flame, Gavel, Star, Zap, Volume2, CheckCircle } from 'lucide-react';
 import CountUpScore from './viewer/CountUpScore.js';
 import UniversalMediaPlayer from './UniversalMediaPlayer.js';
 import SmoothTimerBar from './SmoothTimerBar.js';
 import VCNVViewer from './viewer/VCNVViewer.js';
+import VcnvOmhOverlay from './common/VcnvOmhOverlay.js';
 import BorderTimer from './BorderTimer.js';
 import ShootoutScoreDots, { ImprovedScoreDots } from './ShootoutScoreDots.js';
 import { JeopardyView } from './views/JeopardyView.js';
@@ -49,7 +50,7 @@ export default function LivestreamOverlay() {
 
   useEffect(() => {
     if (matchState?.matchCode && matchState.matchCode.trim()) {
-      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`)
+      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}&view=public`)
         .then((data) => {
           if (data && data.success) {
             setMatchQuestions(data.match);
@@ -268,7 +269,14 @@ function CandidateScoresBar({
         const player = matchState.players[pos];
         const isBuzzed = (buzzedPosition ?? matchState.buzzedPlayer) === pos;
         const cnvIndex = cnvBuzzedPlayers?.findIndex((p) => p.position === pos) ?? -1;
-        const isCnvBuzzed = cnvIndex !== -1;
+        const omh = matchState.vcnv?.omh;
+        const isOmhTradBuzzed =
+          displayedRound === 'VCNV' &&
+          omh?.ruleMode === 'TRADITIONAL' &&
+          Boolean(omh?.isOverlayVisible) &&
+          omh?.selectedPlayer === pos &&
+          omh?.phase !== 'TRAD_DISAPPEARED';
+        const isCnvBuzzed = cnvIndex !== -1 || isOmhTradBuzzed;
         const isActive = activePosition === pos;
 
         const isCnvBlocked = displayedRound === 'VCNV' && matchState.vcnv?.cnvBlockedPlayers?.includes(pos);
@@ -656,9 +664,15 @@ function VCNVOverlay({ matchState, matchQuestions }: { matchState: MatchState; m
             )
           )}
         </AnimatePresence>
+        {/* OMH Overlay displayed independently on top of rows/image even if showBoard is toggled */}
+        <AnimatePresence>
+          {vcnv?.omh?.isOverlayVisible && !showBoard && (
+            <VcnvOmhOverlay matchState={matchState} opaque={true} />
+          )}
+        </AnimatePresence>
       </div>
 
-      {/* BOTTOM SECTION: QUESTION BOX SITTING DIRECTLY ABOVE CANDIDATE SCORES BAR */}
+      {/* BOTTOM SECTION: QUESTION BOX ABOVE SCORES BAR */}
       <div className="space-y-3 relative z-20">
         {selectedRow && !showAnswers && (
           <motion.div
@@ -1036,7 +1050,7 @@ function VeDichOverlay({ matchState, matchQuestions }: { matchState: MatchState;
   const o19Packages = vd.o19PresetPackages || [];
   const isTimerRunning = matchState.isTimerRunning;
   const timerSeconds = matchState.timerSeconds;
-  const qPts = questionItem?.muc_diem || activeQuestionChoice?.points || 20;
+  const qPts = activeQuestionChoice?.points || questionItem?.muc_diem || 20;
   const defaultSeconds = qPts === 10 ? 10 : qPts === 20 ? 15 : qPts === 30 ? 20 : 30;
   const maxTimer = matchState.timerTotal || defaultSeconds;
   const countUpPercent = maxTimer > 0 ? Math.min(100, Math.max(0, ((maxTimer - timerSeconds) / maxTimer) * 100)) : 0;

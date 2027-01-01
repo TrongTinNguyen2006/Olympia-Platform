@@ -187,9 +187,6 @@ export default function RoundCustomizerModal({
                   Logo Thiết Kế Sẵn
                 </span>
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Chỉ cần chọn logo yêu thích từ bộ sưu tập của web, hoặc chọn không hiển thị logo
-              </p>
             </div>
           </div>
 
@@ -289,7 +286,7 @@ export default function RoundCustomizerModal({
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  Chọn Logo Cho Vòng (Nhấp để chọn):
+                  Chọn Logo Cho Vòng:
                 </label>
 
                 {/* Category Filter Pills */}
@@ -336,7 +333,6 @@ export default function RoundCustomizerModal({
                     <Ban className="w-6 h-6" />
                   </div>
                   <span className="text-xs font-bold leading-tight">Không Có Logo</span>
-                  <span className="text-[10px] text-slate-500 mt-0.5">Ẩn biểu tượng logo</span>
                 </button>
 
                 {/* PRESET LOGOS */}
@@ -402,7 +398,7 @@ export default function RoundCustomizerModal({
 
                 <div>
                   <span className="text-[10px] font-bold text-slate-500 uppercase block tracking-wider">
-                    Xem Trước Logo Hiển Thị ({activeRoundConfig.defaultName}):
+                    Xem Trước Logo Hiển Thị:
                   </span>
                   <div className="flex items-center gap-2 mt-1">
                     <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border bg-slate-950 ${activeRoundConfig.color}`}>
@@ -442,7 +438,7 @@ export default function RoundCustomizerModal({
               {showAdvancedUrl && (
                 <div className="mt-2.5 p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2 animate-in fade-in duration-150">
                   <label className="text-[11px] text-slate-400 block">
-                    Nhập đường dẫn URL ảnh logo nếu không muốn dùng logo của web (PNG, SVG, JPG):
+                    Nhập đường dẫn URL ảnh logo:
                   </label>
                   <div className="flex items-center gap-2">
                     <input

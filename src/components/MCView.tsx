@@ -41,6 +41,8 @@ export default function MCView() {
     chatMessages,
     sendChatMessage,
     adminAuth,
+    omhPrivateData,
+    registerRole,
     socket,
   } = useGameSocket();
 
@@ -48,6 +50,15 @@ export default function MCView() {
 
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [authError, setAuthError] = useState('');
+  const getMcAuthCredentials = () => {
+    const roleToken = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('token')
+      : null;
+    const sessionToken = typeof window !== 'undefined'
+      ? localStorage.getItem('olympia_token')
+      : null;
+    return { roleToken, sessionToken };
+  };
 
   useEffect(() => {
     let active = true;
@@ -56,6 +67,7 @@ export default function MCView() {
     adminAuth(ADMIN_TOKEN, targetCode).then((res) => {
       if (active && res.success) {
         setIsAuthorized(true);
+        registerRole('MC', undefined, getMcAuthCredentials());
       }
     });
 
@@ -80,7 +92,11 @@ export default function MCView() {
 
   useEffect(() => {
     if (matchState?.matchCode && matchState.matchCode.trim()) {
-      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`)
+      const { roleToken, sessionToken } = getMcAuthCredentials();
+      const headers: Record<string, string> = {};
+      if (roleToken) headers['x-role-token'] = roleToken;
+      if (sessionToken) headers['Authorization'] = `Bearer ${sessionToken}`;
+      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`, { headers })
         .then((data) => {
           if (data && data.success && data.match) {
             setMatchQuestions(data.match);
@@ -108,6 +124,7 @@ export default function MCView() {
     const res = await adminAuth(ADMIN_TOKEN, targetCode);
     if (res.success) {
       setIsAuthorized(true);
+      registerRole('MC', undefined, getMcAuthCredentials());
     } else {
       setAuthError('Đang kết nối lại máy chủ MC...');
     }
@@ -318,7 +335,11 @@ export default function MCView() {
           ) : round === 'VCNV' && matchState ? (
             <>
               {/* Dominant VCNV crossword + image board (hidden until showRows is enabled) */}
-              <MCVcnvBoard matchState={matchState} matchQuestions={matchQuestions} />
+              <MCVcnvBoard
+                matchState={matchState}
+                matchQuestions={matchQuestions}
+                omhPrivateData={omhPrivateData}
+              />
 
               {/* Compact active horizontal row question & answer bar (only shown when rows board is visible) */}
               {isVcnvRowsVisible && (

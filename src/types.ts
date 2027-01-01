@@ -32,6 +32,7 @@ export interface VuotChuongNgaiVat {
   tu_khoa_chinh: string;
   anh_goc_url: string; // Main background image (segmented into 1-4 corners + 1 center or 8 grid pieces)
   so_hang_ngang?: 4 | 8; // Number of horizontal rows (4 or 8)
+  o_mao_hiem?: string; // Nội dung Ô Mạo Hiểm gắn riêng cho từng CNV (Câu hỏi cho luật Truyền thống / Thông tin bí mật cho luật Đấu giá)
   hang_ngang: ObstacleRow[]; // 5 or 8 rows
 }
 
@@ -353,6 +354,68 @@ export interface VcnvRowState {
   showAnswers: boolean; // Admin controls whether to show player answers on screen
 }
 
+export type VcnvOmhRuleMode = 'TRADITIONAL' | 'AUCTION';
+
+export type VcnvOmhPhase =
+  | 'IDLE'
+  | 'TRAD_WAIT_BUZZ'
+  | 'TRAD_DISAPPEARED'
+  | 'TRAD_ANSWERING'
+  | 'TRAD_GRADING'
+  | 'TRAD_CNV_THINK'
+  | 'TRAD_FINISHED'
+  | 'AUCTION_BIDDING'
+  | 'AUCTION_NO_BID'
+  | 'AUCTION_WON';
+
+export interface VcnvOmhBidEntry {
+  position: 1 | 2 | 3 | 4;
+  amount: number;
+  timestamp: number;
+}
+
+export interface VcnvOmhState {
+  ruleMode: VcnvOmhRuleMode;
+  phase: VcnvOmhPhase;
+  isOverlayVisible?: boolean;
+  contentVisible?: boolean;
+  isDismissed?: boolean;
+  // Traditional
+  selectedPlayer: (1 | 2 | 3 | 4) | null;
+  answer?: string; // Stripped from public STATE_SYNC; delivered only to MC, Admin, and participating player
+  isAnswerSubmitted?: boolean;
+  answerGraded?: 'CORRECT' | 'INCORRECT' | null;
+  traditionalRewardPoints?: number;
+  buzzedForCnvInOmh?: boolean;
+  // Auction
+  minBid: number;
+  bidStep: number;
+  currentHighestBid: number;
+  highestBidder: (1 | 2 | 3 | 4) | null;
+  bidHistory: VcnvOmhBidEntry[];
+  bidCooldownUntil: { [position: number]: number };
+  auctionWinner: (1 | 2 | 3 | 4) | null;
+  winningBidAmount?: number;
+  // Shared OMH timer
+  timerSeconds: number;
+  timerTotal: number;
+  isTimerRunning: boolean;
+  serverNow?: number;
+  // Stripped from public STATE_SYNC; sent privately via VCNV_OMH_PRIVATE_DATA
+  secretContent?: string;
+}
+
+export interface VcnvOmhPrivateData {
+  cnvIndex: number;
+  phase: VcnvOmhPhase;
+  ruleMode: VcnvOmhRuleMode;
+  contentVisible?: boolean;
+  secretContent?: string;
+  answer?: string;
+  selectedPlayer?: (1 | 2 | 3 | 4) | null;
+  auctionWinner?: (1 | 2 | 3 | 4) | null;
+}
+
 export interface VcnvState {
   showRows?: boolean; // Controls whether horizontal rows and image puzzle are displayed or just title intro
   selectedRow: number | null; // Hàng ngang đang chọn (1-8)
@@ -371,6 +434,7 @@ export interface VcnvState {
   redCells?: { [rowId: number]: number[] }; // Map of row ID to list of zero-based character indices highlighted red
   isLast15sRunning?: boolean;
   isLast15sStarted?: boolean;
+  omh?: VcnvOmhState;
 }
 
 export interface TangTocAnswer {
@@ -759,6 +823,26 @@ export enum SocketEvent {
   VCNV_SET_SO_HANG_NGANG = 'admin:vcnv_set_so_hang_ngang',
   VCNV_SET_OBSTACLE = 'admin:vcnv_set_obstacle',
   PLAYER_BUZZ_CNV = 'player:buzz_cnv',
+
+  // VCNV Ô Mạo Hiểm (OMH) specific
+  CLIENT_REGISTER_ROLE = 'client:register_role',
+  VCNV_OMH_SET_RULE_MODE = 'admin:vcnv_omh_set_rule_mode',
+  VCNV_OMH_SET_OVERLAY_VISIBLE = 'admin:vcnv_omh_set_overlay_visible',
+  VCNV_OMH_SET_CONTENT_VISIBLE = 'admin:vcnv_omh_set_content_visible',
+  VCNV_OMH_START = 'admin:vcnv_omh_start',
+  VCNV_OMH_START_ANSWER_15S = 'admin:vcnv_omh_start_answer_15s',
+  VCNV_OMH_PAUSE_TIMER = 'admin:vcnv_omh_pause_timer',
+  VCNV_OMH_GRADE_ANSWER = 'admin:vcnv_omh_grade_answer',
+  VCNV_OMH_START_CNV_30S = 'admin:vcnv_omh_start_cnv_30s',
+  VCNV_OMH_AWARD_CNV = 'admin:vcnv_omh_award_cnv',
+  VCNV_OMH_WRONG_CNV = 'admin:vcnv_omh_wrong_cnv',
+  VCNV_OMH_END = 'admin:vcnv_omh_end',
+  VCNV_OMH_DISMISS = 'admin:vcnv_omh_dismiss',
+  VCNV_OMH_RESET = 'admin:vcnv_omh_reset',
+  PLAYER_OMH_BUZZ = 'player:omh_buzz',
+  PLAYER_OMH_SUBMIT_ANSWER = 'player:omh_submit_answer',
+  PLAYER_OMH_BID = 'player:omh_bid',
+  VCNV_OMH_PRIVATE_DATA = 'vcnv:omh_private_data',
 
   // Tang toc specific
   TANG_TOC_SHOW_ANSWERS = 'admin:tang_toc_show_answers',

@@ -266,8 +266,20 @@ export function buildStyledTemplateWorkbook(): ExcelJS.Workbook {
       applyCellStyle(wsVcnv.getCell(startRow + 2, c), { hAlign: 'center', vAlign: 'middle' });
     }
 
-    // Row 4: Subheaders (white background, bold, centered, wrapped)
-    const headerRowIdx = startRow + 3;
+    // Row 4: [A = Ô Mạo Hiểm] | [B:F merged = single OMH cell per CNV]
+    wsVcnv.getRow(startRow + 3).height = 30;
+    const omhLbl = wsVcnv.getCell(startRow + 3, 1);
+    omhLbl.value = 'Ô Mạo Hiểm';
+    applyCellStyle(omhLbl, { fill: COLOR_PALE_PINK, bold: true, hAlign: 'left', vAlign: 'middle' });
+
+    wsVcnv.mergeCells(startRow + 3, 2, startRow + 3, 6);
+    const omhVal = wsVcnv.getCell(startRow + 3, 2);
+    omhVal.value = '';
+    applyCellStyle(omhVal, { fill: COLOR_WHITE, hAlign: 'left', vAlign: 'middle', wrapText: true });
+    applyMergedBorder(wsVcnv, startRow + 3, 2, startRow + 3, 6);
+
+    // Row 5: Subheaders (white background, bold, centered, wrapped)
+    const headerRowIdx = startRow + 4;
     wsVcnv.getRow(headerRowIdx).height = 54;
     [
       'ID Hàng Ngang',
@@ -282,7 +294,7 @@ export function buildStyledTemplateWorkbook(): ExcelJS.Workbook {
       applyCellStyle(cell, { fill: COLOR_WHITE, bold: true, hAlign: 'center', vAlign: 'middle', wrapText: true });
     });
 
-    // Rows 5..12: Obstacle rows 1..8 (rows 6, 7, 8 shaded pale blue)
+    // Rows 6..13: Obstacle rows 1..8 (rows 6, 7, 8 shaded pale blue)
     for (let i = 1; i <= 8; i++) {
       const rr = headerRowIdx + i;
       wsVcnv.getRow(rr).height = i <= 5 ? 30 : 22;
@@ -305,8 +317,8 @@ export function buildStyledTemplateWorkbook(): ExcelJS.Workbook {
   };
 
   writeVcnvBlock(1, 1);
-  wsVcnv.getRow(13).height = 16;
-  writeVcnvBlock(14, 2);
+  wsVcnv.getRow(14).height = 16;
+  writeVcnvBlock(15, 2);
 
   // ---------------------------------------------------------------------------
   // 5. Tăng Tốc

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGameSocket } from '../hooks/useGameSocket.js';
 import { useSoundEngine } from '../hooks/useSoundEngine.js';
 import { SocketEvent, GameRound, MatchState, MatchDbModel, getTangTocImprovedPoints } from '../types.js';
-import { Volume2, Award, Zap, AlertTriangle, Play, HelpCircle, LogOut, Trophy, Star, Users, Bell, Clock } from 'lucide-react';
+import { Volume2, Award, Zap, AlertTriangle, Play, HelpCircle, LogOut, Trophy, Star, Users, Bell, Clock, Flame, Gavel, Lock } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SummaryPlayerView from './player/SummaryPlayerView.js';
 import { JeopardyView } from './views/JeopardyView.js';
@@ -17,6 +17,8 @@ import ShootoutScoreDots, { ImprovedScoreDots } from './ShootoutScoreDots.js';
 import { RoundLogoRenderer } from './common/RoundLogoAssets.js';
 import { safeFetchJson } from '../utils/api.js';
 import { resolveDisplayedRound } from '../utils/roundDisplay.js';
+import { canPlayerBidOmh, getNextOmhBidAmount } from '../utils/vcnvOmh.js';
+import VcnvOmhOverlay from './common/VcnvOmhOverlay.js';
 
 function getObstacleClassification(text: string) {
   const cleanText = text.replace(/\s/g, '');
@@ -63,6 +65,10 @@ function SidebarBottomControl({
   pressBuzzerCNV,
   hasBuzzedCNV,
   setHasBuzzedCNV,
+  pressOmhBuzz,
+  placeOmhBid,
+  omhNow,
+  omhServerOffsetMs,
   socket,
 }: {
   round: GameRound;
@@ -73,6 +79,10 @@ function SidebarBottomControl({
   pressBuzzerCNV: (pos?: 1 | 2 | 3 | 4) => void;
   hasBuzzedCNV: boolean;
   setHasBuzzedCNV: (val: boolean) => void;
+  pressOmhBuzz: (pos?: 1 | 2 | 3 | 4) => void;
+  placeOmhBid: (pos?: 1 | 2 | 3 | 4) => void;
+  omhNow: number;
+  omhServerOffsetMs: number;
   socket?: any;
 }) {
   const buzzerState = matchState?.buzzerState || 'LOCKED';
@@ -156,41 +166,135 @@ function SidebarBottomControl({
     );
   }
 
-  // 2. VCNV: Big Obstacle Buzzer
+  // 2. VCNV: Big Obstacle Buzzer + Separate OMH Buzz / Auction Bid Buzzer
   if (round === 'VCNV') {
+    const omh = matchState?.vcnv?.omh;
     const isBlockedCNV = matchState?.vcnv?.cnvBlockedPlayers?.includes(position);
     const alreadyBuzzedCNV = hasBuzzedCNV || matchState?.vcnv?.cnvBuzzedPlayers?.some((bp: any) => bp.position === position);
     const isSolved = matchState?.vcnv?.cnvSolved;
+    const myScore = matchState?.players?.[position]?.score ?? 0;
+
+    const omhActiveOverlay = Boolean(omh?.isOverlayVisible && !omh?.isDismissed);
+    const omhPhase = omh?.phase;
+    const isOmhBlockingCnv =
+      omhActiveOverlay &&
+      (omhPhase === 'TRAD_WAIT_BUZZ' ||
+        omhPhase === 'TRAD_ANSWERING' ||
+        omhPhase === 'TRAD_GRADING' ||
+        omhPhase === 'AUCTION_BIDDING' ||
+        (omhPhase === 'TRAD_CNV_THINK' && omh?.selectedPlayer !== position));
+
+    const canBuzzOmh = omhActiveOverlay && omhPhase === 'TRAD_WAIT_BUZZ' && !isBlockedCNV && !isSolved;
+    const bidCheck = omh && omhActiveOverlay
+      ? canPlayerBidOmh({
+          phase: omh.phase,
+          playerScore: myScore,
+          currentHighestBid: omh.currentHighestBid,
+          cooldownUntilMs: omh.bidCooldownUntil?.[position] ?? 0,
+          nowMs: omhNow,
+          serverOffsetMs: omhServerOffsetMs,
+          isBlockedFromCnv: isBlockedCNV,
+          isCnvSolved: isSolved,
+        })
+      : null;
 
     return (
-      <div className="flex flex-col items-center justify-center p-4 bg-slate-950/90 border border-slate-800 rounded-2xl shadow-inner text-center space-y-3">
-        <span className="text-[10px] font-black tracking-widest text-red-400 uppercase">
-          NÚT CHUÔNG VCNV
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            pressBuzzerCNV(position);
-            setHasBuzzedCNV(true);
-            localStorage.setItem('hasBuzzedCNV', 'true');
-          }}
-          disabled={alreadyBuzzedCNV || isBlockedCNV || isSolved}
-          className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 cursor-pointer shadow-2xl focus:outline-none select-none ${
-            isBlockedCNV || isSolved
-              ? 'bg-slate-950 border-rose-950 text-rose-500/50 cursor-not-allowed opacity-40'
-              : alreadyBuzzedCNV
-              ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
-              : 'bg-gradient-to-br from-red-600 via-rose-600 to-red-700 border-red-400 text-white cursor-pointer shadow-[0_0_30px_rgba(239,68,68,0.4)] animate-pulse hover:scale-105'
-          }`}
-        >
-          <AlertTriangle className="w-12 h-12" />
-          <span className="font-extrabold text-xs tracking-wider mt-1.5 uppercase text-center px-2 leading-tight">
-            {isBlockedCNV ? 'LOẠI BỎ' : alreadyBuzzedCNV ? 'ĐÃ BẤM' : 'BẤM CHUÔNG VCNV'}
+      <div className="space-y-3">
+        {/* OMH Traditional 5s Buzz Button */}
+        {omhActiveOverlay && omhPhase === 'TRAD_WAIT_BUZZ' && (
+          <div className="flex flex-col items-center justify-center p-4 bg-rose-950/35 border-2 border-rose-500/60 rounded-2xl shadow-inner text-center space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Flame className="w-4 h-4 text-rose-400" />
+              <span className="text-[10px] font-black tracking-widest text-rose-300 uppercase">
+                CHUÔNG Ô MẠO HIỂM ({omh?.timerSeconds ?? 0}s)
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!canBuzzOmh}
+              onClick={() => pressOmhBuzz(position)}
+              className={`w-36 h-36 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 shadow-2xl focus:outline-none select-none ${
+                canBuzzOmh
+                  ? 'bg-gradient-to-br from-rose-500 via-orange-500 to-amber-500 border-amber-200 text-slate-950 shadow-[0_0_30px_rgba(244,63,94,0.5)] cursor-pointer animate-pulse hover:scale-105'
+                  : 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed opacity-50'
+              }`}
+            >
+              <Flame className="w-10 h-10" />
+              <span className="font-black text-xs tracking-wider mt-1 uppercase text-center px-2 leading-tight">
+                {isBlockedCNV ? 'ĐÃ BỊ LOẠI' : 'BẤM CHUÔNG OMH'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* OMH Auction Separate Bid Buzzer */}
+        {omhActiveOverlay && omhPhase === 'AUCTION_BIDDING' && omh && bidCheck && (
+          <div className="flex flex-col items-center justify-center p-4 bg-amber-950/30 border-2 border-amber-500/60 rounded-2xl shadow-inner text-center space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Gavel className="w-4 h-4 text-amber-400" />
+              <span className="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                CHUÔNG ĐẤU GIÁ ({omh.timerSeconds}s)
+              </span>
+            </div>
+            <div className="text-[11px] font-mono text-slate-300">
+              Giá cao nhất: <strong className="text-amber-300">{omh.currentHighestBid || 0}đ</strong>
+              {omh.highestBidder && (
+                <span className="text-slate-400"> ({matchState?.players?.[omh.highestBidder]?.name || `Bàn ${omh.highestBidder}`})</span>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={!bidCheck.allowed}
+              onClick={() => placeOmhBid(position)}
+              className={`w-36 h-36 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 shadow-2xl focus:outline-none select-none ${
+                bidCheck.allowed
+                  ? 'bg-gradient-to-br from-amber-400 via-yellow-400 to-orange-500 border-yellow-100 text-slate-950 shadow-[0_0_30px_rgba(251,191,36,0.5)] cursor-pointer hover:scale-105'
+                  : 'bg-slate-900 border-slate-700 text-slate-400 cursor-not-allowed opacity-60'
+              }`}
+            >
+              <Gavel className="w-10 h-10" />
+              <span className="font-black text-xs tracking-wider mt-1 uppercase text-center px-2 leading-tight">
+                {bidCheck.cooldownLeftMs > 0
+                  ? `KHÓA ${(bidCheck.cooldownLeftMs / 1000).toFixed(1)}s`
+                  : `CƯỢC ${getNextOmhBidAmount(omh.currentHighestBid)}đ`}
+              </span>
+            </button>
+            {!bidCheck.allowed && bidCheck.reason && (
+              <p className="text-[10px] text-amber-200/80 leading-tight">{bidCheck.reason}</p>
+            )}
+          </div>
+        )}
+
+        {/* Standard CNV Buzzer */}
+        <div className="flex flex-col items-center justify-center p-4 bg-slate-950/90 border border-slate-800 rounded-2xl shadow-inner text-center space-y-3">
+          <span className="text-[10px] font-black tracking-widest text-red-400 uppercase">
+            NÚT CHUÔNG VCNV
           </span>
-        </button>
-        <p className="text-[10px] text-slate-400 leading-tight">
-          Bấm chuông để giành quyền giải Chướng Ngại Vật.
-        </p>
+          <button
+            type="button"
+            onClick={() => {
+              pressBuzzerCNV(position);
+              setHasBuzzedCNV(true);
+              localStorage.setItem('hasBuzzedCNV', 'true');
+            }}
+            disabled={alreadyBuzzedCNV || isBlockedCNV || isSolved || isOmhBlockingCnv}
+            className={`w-40 h-40 rounded-full border-4 flex flex-col items-center justify-center transition-all duration-150 transform active:scale-95 cursor-pointer shadow-2xl focus:outline-none select-none ${
+              isBlockedCNV || isSolved || isOmhBlockingCnv
+                ? 'bg-slate-950 border-rose-950 text-rose-500/50 cursor-not-allowed opacity-40'
+                : alreadyBuzzedCNV
+                ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
+                : 'bg-gradient-to-br from-red-600 via-rose-600 to-red-700 border-red-400 text-white cursor-pointer shadow-[0_0_30px_rgba(239,68,68,0.4)] animate-pulse hover:scale-105'
+            }`}
+          >
+            <AlertTriangle className="w-12 h-12" />
+            <span className="font-extrabold text-xs tracking-wider mt-1.5 uppercase text-center px-2 leading-tight">
+              {isBlockedCNV ? 'LOẠI BỎ' : alreadyBuzzedCNV ? 'ĐÃ BẤM' : isOmhBlockingCnv ? 'TẠM KHÓA' : 'BẤM CHUÔNG VCNV'}
+            </span>
+          </button>
+          <p className="text-[10px] text-slate-400 leading-tight">
+            Bấm chuông để giành quyền giải Chướng Ngại Vật.
+          </p>
+        </div>
       </div>
     );
   }
@@ -463,6 +567,11 @@ export default function PlayerView() {
     submitAnswer,
     pressBuzzer,
     pressBuzzerCNV,
+    omhPrivateData,
+    registerRole,
+    pressOmhBuzz,
+    submitOmhAnswer,
+    placeOmhBid,
     socket,
   } = useGameSocket();
 
@@ -506,6 +615,39 @@ export default function PlayerView() {
   });
   const [buzzedNotification, setBuzzedNotification] = useState<{ playerName: string, position: number } | null>(null);
   const [localShowAnswersDismissed, setLocalShowAnswersDismissed] = useState(false);
+  const [omhAnswerInput, setOmhAnswerInput] = useState('');
+  const [omhNow, setOmhNow] = useState(Date.now());
+  const [omhServerOffsetMs, setOmhServerOffsetMs] = useState(0);
+
+  // Sync clock offset with server timestamp to prevent multi-second cooldown drift
+  useEffect(() => {
+    const sNow = matchState?.vcnv?.omh?.serverNow;
+    if (typeof sNow === 'number' && Number.isFinite(sNow)) {
+      setOmhServerOffsetMs(sNow - Date.now());
+    }
+  }, [matchState?.vcnv?.omh?.serverNow]);
+
+  // Tick local clock for smooth 1s auction bid cooldown display
+  useEffect(() => {
+    if (matchState?.vcnv?.omh?.phase !== 'AUCTION_BIDDING') return;
+    setOmhNow(Date.now());
+    const id = setInterval(() => setOmhNow(Date.now()), 60);
+    return () => clearInterval(id);
+  }, [matchState?.vcnv?.omh?.phase]);
+
+  // Reset OMH answer input on new OMH or new CNV
+  useEffect(() => {
+    if (!matchState?.vcnv?.omh || matchState.vcnv.omh.phase === 'IDLE' || matchState.vcnv.omh.phase === 'TRAD_WAIT_BUZZ') {
+      setOmhAnswerInput('');
+    }
+  }, [matchState?.vcnv?.selectedCnvIndex, matchState?.vcnv?.omh?.phase]);
+
+  // Register PLAYER role on socket connect / join so private OMH data routes securely
+  useEffect(() => {
+    if (socket && isConnected && isJoined) {
+      registerRole('PLAYER', position);
+    }
+  }, [socket, isConnected, isJoined, position]);
 
   // Reset answer dismiss state on question change or showAnswers toggle
   useEffect(() => {
@@ -535,7 +677,7 @@ export default function PlayerView() {
   // Load question bank for displaying questions to player
   useEffect(() => {
     if (matchState?.matchCode && matchState.matchCode.trim()) {
-      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}`)
+      safeFetchJson<any>(`/api/match/${encodeURIComponent(matchState.matchCode.trim())}?t=${matchState.loadedAt || Date.now()}&view=public`)
         .then((data) => {
           if (data && data.success && data.match) {
             setMatchQuestions(data.match);
@@ -831,7 +973,7 @@ export default function PlayerView() {
           }
           if (q) {
             activeQuestionText = q.noi_dung;
-            activeQuestionPoints = q.muc_diem;
+            activeQuestionPoints = currentChoice.points || q.muc_diem;
             activeQuestionLinhVuc = q.linh_vuc || 'Về Đích';
             activeQuestionMedia = q.media;
           }
@@ -1540,7 +1682,8 @@ export default function PlayerView() {
 
             {/* VCNV VIEW */}
             {round === 'VCNV' && (
-              !matchState?.vcnv?.showRows ? (
+              <div className="relative w-full min-h-[380px]">
+              {!matchState?.vcnv?.showRows ? (
                 <div className="w-full py-16 flex flex-col items-center justify-center text-center space-y-6">
                   <div className="p-5 bg-amber-500/10 border border-amber-500/30 rounded-3xl text-amber-400 shadow-xl shadow-amber-500/10">
                     <span className="text-5xl block">🧩</span>
@@ -1793,6 +1936,8 @@ export default function PlayerView() {
                   </div>
                 )}
 
+
+
                 {/* Bottom: Answer Input Form & Recent Submitted Answer */}
                 <div className="w-full space-y-4 bg-slate-950/60 border border-slate-800/80 rounded-2xl p-5">
                   <form onSubmit={handleTextAnswerSubmit} className="space-y-3 w-full">
@@ -1837,8 +1982,156 @@ export default function PlayerView() {
                   )}
                 </div>
               </div>
-            )
-          )}
+              )}
+
+              {/* OMH OVERLAY LAYERED ON TOP OF HORIZONTAL ROWS & IMAGE */}
+              <AnimatePresence>
+                {matchState?.vcnv?.omh?.isOverlayVisible && (() => {
+                  const omh = matchState.vcnv.omh!;
+                  const isMeSelected = omh.selectedPlayer === position;
+                  const isMeWinner = omh.auctionWinner === position;
+                  const isBlockedCNV = Boolean(matchState?.vcnv?.cnvBlockedPlayers?.includes(position));
+                  const isSolved = Boolean(matchState?.vcnv?.cnvSolved);
+                  const myScore = matchState?.players?.[position]?.score ?? 0;
+                  const canBuzzOmh = omh.phase === 'TRAD_WAIT_BUZZ' && !isBlockedCNV && !isSolved;
+                  const bidCheck = canPlayerBidOmh({
+                    phase: omh.phase,
+                    playerScore: myScore,
+                    currentHighestBid: omh.currentHighestBid,
+                    cooldownUntilMs: omh.bidCooldownUntil?.[position] ?? 0,
+                    nowMs: omhNow,
+                    serverOffsetMs: omhServerOffsetMs,
+                    isBlockedFromCnv: isBlockedCNV,
+                    isCnvSolved: isSolved,
+                  });
+
+                  return (
+                    <VcnvOmhOverlay matchState={matchState}>
+                      {/* Interactive separate OMH bell inside overlay (Traditional) */}
+                      {omh.phase === 'TRAD_WAIT_BUZZ' && (
+                        <button
+                          type="button"
+                          disabled={!canBuzzOmh}
+                          onClick={() => pressOmhBuzz(position)}
+                          className={`px-8 py-4 rounded-2xl border-2 font-black text-base uppercase tracking-wider flex items-center gap-3 transition-all shadow-xl ${
+                            canBuzzOmh
+                              ? 'bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 border-amber-200 text-slate-950 cursor-pointer hover:scale-105 active:scale-95'
+                              : 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
+                          }`}
+                        >
+                          <Flame className="w-6 h-6" />
+                          {isBlockedCNV ? 'Đã bị loại khỏi CNV' : 'Bấm chuông Ô Mạo Hiểm'}
+                        </button>
+                      )}
+
+                      {/* Interactive separate Auction Bid bell inside overlay */}
+                      {omh.phase === 'AUCTION_BIDDING' && (
+                        <div className="flex flex-col items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!bidCheck.allowed}
+                            onClick={() => placeOmhBid(position)}
+                            className={`px-8 py-4 rounded-2xl border-2 font-black text-base uppercase tracking-wider flex items-center gap-3 transition-all shadow-xl ${
+                              bidCheck.allowed
+                                ? 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 border-yellow-100 text-slate-950 cursor-pointer hover:scale-105 active:scale-95'
+                                : 'bg-slate-900 border-slate-700 text-slate-400 cursor-not-allowed opacity-60'
+                            }`}
+                          >
+                            <Gavel className="w-6 h-6" />
+                            {bidCheck.cooldownLeftMs > 0
+                              ? `Khóa ${(bidCheck.cooldownLeftMs / 1000).toFixed(1)}s`
+                              : `Đặt cược ${getNextOmhBidAmount(omh.currentHighestBid)} điểm`}
+                          </button>
+                          {!bidCheck.allowed && bidCheck.reason && (
+                            <span className="text-xs text-amber-200/80 font-semibold">{bidCheck.reason}</span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Private content for selected player (Traditional) — ONLY when contentVisible === true */}
+                      {(omh.phase === 'TRAD_ANSWERING' || omh.phase === 'TRAD_GRADING') && isMeSelected && (
+                        omh.contentVisible ? (
+                          <div className="w-full max-w-xl bg-slate-950/90 border-2 border-amber-400/70 rounded-2xl p-4 space-y-3 text-left">
+                            <div className="flex items-center gap-2 text-amber-300 text-xs font-black uppercase tracking-wider">
+                              <Lock className="w-4 h-4" />
+                              Câu hỏi Ô Mạo Hiểm
+                            </div>
+                            <p className="text-base md:text-lg font-bold text-white leading-relaxed whitespace-pre-wrap">
+                              {omhPrivateData?.secretContent || 'Đang tải câu hỏi...'}
+                            </p>
+                            {omh.phase === 'TRAD_ANSWERING' && !omh.isAnswerSubmitted ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  if (!omhAnswerInput.trim()) return;
+                                  submitOmhAnswer(omhAnswerInput.trim(), position);
+                                }}
+                                className="flex gap-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={omhAnswerInput}
+                                  onChange={(e) => setOmhAnswerInput(e.target.value)}
+                                  placeholder="Nhập đáp án Ô Mạo Hiểm..."
+                                  className="flex-1 bg-slate-900 border border-amber-500/60 focus:border-amber-300 rounded-xl px-4 py-2.5 text-sm text-white font-mono uppercase tracking-wider focus:outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={!omhAnswerInput.trim()}
+                                  className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-black text-xs uppercase rounded-xl cursor-pointer shrink-0"
+                                >
+                                  Gửi
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="p-2.5 bg-emerald-950/40 border border-emerald-500/40 rounded-xl text-xs text-emerald-300 font-semibold">
+                                Đã khóa đáp án Ô Mạo Hiểm.
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="px-4 py-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300">
+                            Chờ Ban điều khiển hiển thị nội dung Ô Mạo Hiểm.
+                          </div>
+                        )
+                      )}
+
+                      {omh.phase === 'TRAD_CNV_THINK' && isMeSelected && omh.contentVisible && omhPrivateData?.secretContent && (
+                        <div className="w-full max-w-xl bg-slate-950/90 border border-amber-500/40 rounded-2xl p-4 text-left space-y-1.5">
+                          <span className="text-[11px] font-bold uppercase text-amber-400 block">Câu hỏi Ô Mạo Hiểm</span>
+                          <p className="text-sm md:text-base font-semibold text-white whitespace-pre-wrap">{omhPrivateData.secretContent}</p>
+                        </div>
+                      )}
+
+                      {/* Private content for auction winner — ONLY when contentVisible === true */}
+                      {omh.phase === 'AUCTION_WON' && isMeWinner && (
+                        omh.contentVisible ? (
+                          <div className="w-full max-w-xl bg-emerald-950/50 border-2 border-emerald-400/70 rounded-2xl p-4 text-left space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-300">
+                                <Lock className="w-4 h-4" />
+                                Thông tin Ô Mạo Hiểm
+                              </span>
+                              <span className="text-xs font-mono font-bold text-amber-300">
+                                -{omh.winningBidAmount} điểm
+                              </span>
+                            </div>
+                            <p className="text-base md:text-lg font-bold text-white whitespace-pre-wrap leading-relaxed">
+                              {omhPrivateData?.secretContent || 'Đang tải thông tin...'}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="px-4 py-2.5 bg-slate-950/80 border border-slate-700 rounded-xl text-xs font-semibold text-slate-300">
+                            Chờ Ban điều khiển hiển thị thông tin Ô Mạo Hiểm.
+                          </div>
+                        )
+                      )}
+                    </VcnvOmhOverlay>
+                  );
+                })()}
+              </AnimatePresence>
+              </div>
+            )}
 
             {/* TANG TOC VIEW */}
             {round === 'TANG_TOC' && (() => {
@@ -2400,6 +2693,10 @@ export default function PlayerView() {
             pressBuzzerCNV={pressBuzzerCNV}
             hasBuzzedCNV={hasBuzzedCNV}
             setHasBuzzedCNV={setHasBuzzedCNV}
+            pressOmhBuzz={pressOmhBuzz}
+            placeOmhBid={placeOmhBid}
+            omhNow={omhNow}
+            omhServerOffsetMs={omhServerOffsetMs}
             socket={socket}
           />
         </div>

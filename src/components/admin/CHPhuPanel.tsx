@@ -76,7 +76,6 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
       <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between">
         <div>
           <h2 className="text-md font-bold text-teal-300">Vòng Thi: Câu Hỏi Phụ 2.0</h2>
-          <p className="text-xs text-slate-400">Dành cho các thí sinh đồng điểm để phân định thứ hạng / vị trí vé đi tiếp.</p>
         </div>
         <div className="flex gap-2">
           {isTimerRunning ? (
@@ -104,7 +103,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
         <div className="flex items-center justify-between border-b border-slate-800 pb-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-teal-400 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-teal-400" /> Choose Rule Mode (Luật Thi Câu Hỏi Phụ 2.0):
+            <Sparkles className="w-4 h-4 text-teal-400" /> Luật Thi Câu Hỏi Phụ:
           </h3>
           <span className="text-[10px] text-slate-400 font-mono">Current: {ruleMode}</span>
         </div>
@@ -120,13 +119,10 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
             }`}
           >
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase text-white">1. Truyền Thống</span>
                 {ruleMode === 'TRADITIONAL' && <Check className="w-4 h-4 text-teal-400" />}
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Thí sinh bấm chuông giành quyền trả lời ở từng câu (15s). Trả lời đúng thắng ngay vòng chơi.
-              </p>
             </div>
           </button>
 
@@ -140,13 +136,10 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
             }`}
           >
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-black uppercase text-white">2. Cải Tiến (Chạm 5đ)</span>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-white">2. Cải Tiến</span>
                 {ruleMode === 'IMPROVED' && <Check className="w-4 h-4 text-indigo-400" />}
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Tối đa 15/20/25 câu hỏi (15s). Đúng +1đ. Ai đạt 5đ trước hoặc cao điểm nhất (xét tổng thời gian nếu hòa) thắng.
-              </p>
             </div>
           </button>
 
@@ -160,13 +153,10 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
             }`}
           >
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-black uppercase text-white">3. Luân Lưu (5 Lượt Trả Lời)</span>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-white">3. Luân Lưu</span>
                 {ruleMode === 'SHOOTOUT' && <Check className="w-4 h-4 text-amber-400" />}
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Mỗi thí sinh 5 câu hỏi lần lượt (10s). Đúng +1đ, sai 0đ. Tự động thắng sớm nếu đối thủ hết cơ hội bám đuổi.
-              </p>
             </div>
           </button>
         </div>
@@ -184,7 +174,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                 XÁC ĐỊNH THÍ SINH CHIẾN THẮNG CHP
               </span>
               <h3 className="text-lg font-black text-white mt-1">
-                Bàn {chPhu.winnerPosition} ({matchState.players[chPhu.winnerPosition as 1|2|3|4]?.name})
+                Bàn {chPhu.winnerPosition} — {matchState.players[chPhu.winnerPosition as 1|2|3|4]?.name}
               </h3>
               {chPhu.winnerReason && (
                 <p className="text-xs text-emerald-300 font-semibold mt-0.5">
@@ -293,7 +283,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
               }`}
             >
               <Check className="w-4 h-4" />
-              XÁC NHẬN BẮT ĐẦU CHP ({localSelected.length}/4 Thí Sinh)
+              XÁC NHẬN BẮT ĐẦU CHP
             </button>
             {localSelected.length < 2 && (
               <p className="text-[10px] text-red-400 mt-2 text-center flex items-center justify-center gap-1">
@@ -317,18 +307,18 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
             {ruleMode === 'SHOOTOUT' ? (
               <div className="mt-4 p-4 bg-slate-950 border border-amber-500/30 rounded-xl space-y-3">
                 <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold uppercase">
-                  Chế độ Luân Lưu (Không Dùng Chuông)
+                  Chế độ Luân Lưu
                 </span>
                 {chPhu?.currentTurnPlayer ? (
                   <div className="text-sm font-bold text-white pt-1">
-                    Đang là lượt trả lời của: <span className="text-amber-400 font-black text-base">Bàn {chPhu.currentTurnPlayer} ({matchState.players[chPhu.currentTurnPlayer as 1|2|3|4]?.name})</span>
+                    Đang là lượt trả lời của: <span className="text-amber-400 font-black text-base">Bàn {chPhu.currentTurnPlayer} — {matchState.players[chPhu.currentTurnPlayer as 1|2|3|4]?.name}</span>
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400">Vui lòng bấm Xác nhận Thí sinh để khởi tạo lượt trả lời.</p>
                 )}
                 {chPhu?.stage === 'SUDDEN_DEATH' && (
                   <p className="text-xs text-rose-400 font-extrabold animate-pulse pt-1">
-                    🔥 ĐANG TRONG LƯỢT TRẢ LỜI LUÂN LƯU SINH TỬ (SUDDEN DEATH - LƯỢT {chPhu.suddenDeathRound || 6})
+                    🔥 ĐANG TRONG LƯỢT TRẢ LỜI LUÂN LƯU SINH TỬ
                   </p>
                 )}
               </div>
@@ -349,10 +339,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                     </div>
                   </div>
                   <div>
-                    <span className="text-xs font-bold block text-white">Chỉ mở chuông khi tính giờ (15s)</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5 block leading-relaxed">
-                      Chuông chỉ hoạt động sau khi bấm PHÁT LỆNH 15S. Khóa chuông khi có người bấm đầu tiên.
-                    </span>
+                    <span className="text-xs font-bold block text-white">Chỉ mở chuông khi tính giờ</span>
                   </div>
                 </label>
 
@@ -372,9 +359,6 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                   </div>
                   <div>
                     <span className="text-xs font-bold block text-white">Mở chuông liên tục</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5 block leading-relaxed">
-                      Nhận chuông tại mọi thời điểm. Bấm trước giờ sẽ bị phạm quy.
-                    </span>
                   </div>
                 </label>
               </div>
@@ -473,7 +457,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
             }`}
           >
             <Play className="w-4 h-4 fill-current" />
-            PHÁT LỆNH {ruleMode === 'SHOOTOUT' ? '10 GIÂY (Cho Bàn ' + (chPhu?.currentTurnPlayer || '') + ')' : '15 GIÂY'} ⏱️
+            PHÁT LỆNH {ruleMode === 'SHOOTOUT' ? '10 GIÂY' : '15 GIÂY'} ⏱️
           </button>
         </div>
 
@@ -505,14 +489,14 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                     className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md"
                   >
                     <Check className="w-4 h-4" />
-                    ĐÚNG (+1 ĐIỂM)
+                    ĐÚNG
                   </button>
                   <button
                     onClick={() => handleGrade(false)}
                     className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-black rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md"
                   >
                     <X className="w-4 h-4" />
-                    SAI (0 ĐIỂM)
+                    SAI
                   </button>
                 </div>
               </div>
@@ -532,25 +516,20 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                     className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-md"
                   >
                     <Check className="w-4 h-4" />
-                    ĐÚNG {ruleMode === 'IMPROVED' ? '(+1đ)' : '(THẮNG NGAY)'}
+                    ĐÚNG
                   </button>
                   <button
                     onClick={() => handleGrade(false)}
                     className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-black rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-md"
                   >
                     <X className="w-4 h-4" />
-                    SAI (BẤM TIẾP/MẤT LƯỢT)
+                    SAI
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl text-center text-xs text-slate-500 space-y-1">
+              <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl text-center text-xs text-slate-500">
                 <p>Đang đợi thí sinh nhấn chuông.</p>
-                <p className="text-[10px] text-slate-600">
-                  {chPhu?.buzzerMode === 'CONTINUOUS'
-                    ? 'Nhận chuông tại mọi thời điểm (bấm trước giờ = phạm quy)'
-                    : 'Chuông mở sau khi bấm PHÁT LỆNH 15S'}
-                </p>
               </div>
             )}
 
@@ -573,7 +552,7 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
                 </div>
 
                 <div className="p-3 bg-amber-500/5 border border-amber-500/10 rounded-xl space-y-1">
-                  <span className="font-bold text-amber-400 uppercase block text-[9px] tracking-wider">Trả lời sai (Khóa Q này):</span>
+                  <span className="font-bold text-amber-400 uppercase block text-[9px] tracking-wider">Trả lời sai:</span>
                   {chPhu?.incorrectPlayers && chPhu.incorrectPlayers.length > 0 ? (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {chPhu.incorrectPlayers.map(p => (
@@ -592,9 +571,6 @@ export default function CHPhuPanel({ matchState, adminCommand, matchQuestions }:
         </div>
       </div>
 
-      <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-[10px] text-slate-500">
-        *Lưu ý: Chỉ thí sinh có trong danh sách chốt mới được thực hiện thao tác. Ở luật Cải tiến và Luân lưu, nhạc nền Ambience phát đè lặp lại ở 50% âm lượng.
-      </div>
     </div>
 
       {/* RIGHT COLUMN: CHP SOUND EFFECTS CONTROL PANEL */}

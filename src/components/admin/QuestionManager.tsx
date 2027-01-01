@@ -302,6 +302,7 @@ export default function QuestionManager({
   const [vcnvWord, setVcnvWord] = useState('');
   const [vcnvImage, setVcnvImage] = useState('');
   const [vcnvSoHN, setVcnvSoHN] = useState<4 | 8>(4);
+  const [vcnvOmh, setVcnvOmh] = useState('');
   const [vcnvRows, setVcnvRows] = useState<ObstacleRow[]>([]);
   const [tangTocQs, setTangTocQs] = useState<TangTocQuestion[]>([]);
   const [tangTocCaiTienQs, setTangTocCaiTienQs] = useState<TangTocCaiTienQuestion[]>([]);
@@ -567,6 +568,7 @@ export default function QuestionManager({
         setVcnvWord(firstCnv.tu_khoa_chinh || '');
         setVcnvImage(firstCnv.anh_goc_url || '');
         setVcnvSoHN(firstCnv.so_hang_ngang === 8 || firstCnv.hang_ngang?.length === 8 ? 8 : 4);
+        setVcnvOmh(firstCnv.o_mao_hiem || '');
         setVcnvRows(firstCnv.hang_ngang || []);
         setTangTocQs(m.tang_toc?.cau_hoi || []);
         setTangTocCaiTienQs(m.tang_toc?.cai_tien_cau_hoi || []);
@@ -715,6 +717,7 @@ export default function QuestionManager({
     setVcnvWord('');
     setVcnvImage('https://images.unsplash.com/photo-1543731068-7e0f5beff43a?w=800');
     setVcnvSoHN(4);
+    setVcnvOmh('');
     setVcnvRows(vcnv);
     setTangTocQs(tt);
     setTangTocCaiTienQs(ttCaiTien);
@@ -734,6 +737,7 @@ export default function QuestionManager({
       tu_khoa_chinh: vcnvWord.trim().toUpperCase(),
       anh_goc_url: vcnvImage.trim(),
       so_hang_ngang: vcnvSoHN,
+      o_mao_hiem: vcnvOmh.trim(),
       hang_ngang: vcnvRows
     };
     const next = [...vcnvList];
@@ -756,6 +760,7 @@ export default function QuestionManager({
     setVcnvWord(chosen.tu_khoa_chinh || '');
     setVcnvImage(chosen.anh_goc_url || '');
     setVcnvSoHN(chosen.so_hang_ngang === 8 || chosen.hang_ngang?.length === 8 ? 8 : 4);
+    setVcnvOmh(chosen.o_mao_hiem || '');
     setVcnvRows(chosen.hang_ngang || []);
   };
 
@@ -778,6 +783,7 @@ export default function QuestionManager({
     setVcnvWord(newCnv.tu_khoa_chinh);
     setVcnvImage(newCnv.anh_goc_url);
     setVcnvSoHN(soHN);
+    setVcnvOmh(newCnv.o_mao_hiem || '');
     setVcnvRows(newCnv.hang_ngang);
   };
 
@@ -793,6 +799,7 @@ export default function QuestionManager({
     setVcnvWord(chosen.tu_khoa_chinh || '');
     setVcnvImage(chosen.anh_goc_url || '');
     setVcnvSoHN(chosen.so_hang_ngang === 8 || chosen.hang_ngang?.length === 8 ? 8 : 4);
+    setVcnvOmh(chosen.o_mao_hiem || '');
     setVcnvRows(chosen.hang_ngang || []);
   };
 
@@ -865,7 +872,7 @@ export default function QuestionManager({
     };
   }, [
     matchCode, matchName,
-    khoiDongQs, vcnvList, activeVcnvEditIdx, vcnvId, vcnvWord, vcnvImage, vcnvSoHN, vcnvRows,
+    khoiDongQs, vcnvList, activeVcnvEditIdx, vcnvId, vcnvWord, vcnvImage, vcnvSoHN, vcnvOmh, vcnvRows,
     tangTocQs, tangTocCaiTienQs, veDichQs, cauHoiPhuQs,
     jeopardyBoardSize, jeopardyCategories, maTranKepQs, dapAnNhieu,
     chinhPhucDeQs, chinhPhucTrungBinhQs, chinhPhucKhoQs, gmdtQs,
@@ -991,6 +998,7 @@ export default function QuestionManager({
           setVcnvWord(firstCnv.tu_khoa_chinh || '');
           setVcnvImage(firstCnv.anh_goc_url || '');
           setVcnvSoHN(firstCnv.so_hang_ngang === 8 || firstCnv.hang_ngang?.length === 8 ? 8 : 4);
+          setVcnvOmh(firstCnv.o_mao_hiem || '');
           setVcnvRows(firstCnv.hang_ngang || []);
           setTangTocQs(m.tang_toc?.cau_hoi || []);
           setTangTocCaiTienQs(m.tang_toc?.cai_tien_cau_hoi || []);
@@ -1434,7 +1442,7 @@ export default function QuestionManager({
     const vcnvWs = XLSX.utils.aoa_to_sheet(buildVcnvSheetAoa(allCnvs));
     vcnvWs['!cols'] = [
       { wch: 14 }, { wch: 28 }, { wch: 36 }, { wch: 12 }, { wch: 14 },
-      { wch: 45 }, { wch: 20 }, { wch: 10 }, { wch: 32 }, { wch: 20 }
+      { wch: 45 }, { wch: 20 }, { wch: 10 }, { wch: 32 }, { wch: 20 }, { wch: 42 }
     ];
     XLSX.utils.book_append_sheet(wb, vcnvWs, "Vượt Chướng Ngại Vật");
 
@@ -1740,6 +1748,7 @@ export default function QuestionManager({
         let outVcnvWord: string = vcnvWord;
         let outVcnvImage: string = vcnvImage;
         let outVcnvSoHN: 4 | 8 = vcnvSoHN;
+        let outVcnvOmh: string = vcnvOmh;
         let outVcnvRows: ObstacleRow[] = vcnvRows;
         let outTT: TangTocQuestion[] = tangTocQs;
         let outCaiTien: TangTocCaiTienQuestion[] = tangTocCaiTienQs;
@@ -1806,6 +1815,7 @@ export default function QuestionManager({
               outVcnvWord = parsedCnvs[0].tu_khoa_chinh;
               outVcnvImage = parsedCnvs[0].anh_goc_url;
               outVcnvSoHN = parsedCnvs[0].so_hang_ngang === 8 ? 8 : 4;
+              outVcnvOmh = parsedCnvs[0].o_mao_hiem || '';
               outVcnvRows = parsedCnvs[0].hang_ngang;
               setVcnvList(parsedCnvs);
               setActiveVcnvEditIdx(0);
@@ -1813,6 +1823,7 @@ export default function QuestionManager({
               setVcnvWord(outVcnvWord);
               setVcnvImage(outVcnvImage);
               setVcnvSoHN(outVcnvSoHN);
+              setVcnvOmh(outVcnvOmh);
               setVcnvRows(outVcnvRows);
             }
           }
@@ -2517,6 +2528,7 @@ export default function QuestionManager({
         tu_khoa_chinh: (outVcnvWord || '').toUpperCase(),
         anh_goc_url: outVcnvImage || '',
         so_hang_ngang: outVcnvSoHN,
+        o_mao_hiem: outVcnvOmh,
         hang_ngang: outVcnvRows
       },
       vcnv_list: outVcnvList,
@@ -2604,6 +2616,7 @@ export default function QuestionManager({
           tu_khoa_chinh: (vcnvWord || '').toUpperCase(),
           anh_goc_url: vcnvImage || '',
           so_hang_ngang: vcnvSoHN,
+          o_mao_hiem: vcnvOmh,
           hang_ngang: vcnvRows
         },
         vcnv_list: parsedData?.vcnv_list || buildSyncedVcnvList(),
@@ -3252,6 +3265,23 @@ export default function QuestionManager({
                         8 Hàng Ngang (CNV 2.0)
                       </button>
                     </div>
+                  </div>
+
+                  {/* Single Ô Mạo Hiểm (OMH) field attached to this CNV */}
+                  <div className="pt-3 border-t border-slate-900 space-y-1.5">
+                    <label className="text-xs font-bold text-amber-300 block">
+                      Ô Mạo Hiểm (OMH) — Gắn riêng cho CNV này
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={vcnvOmh}
+                      onChange={(e) => setVcnvOmh(e.target.value)}
+                      placeholder="Nhập câu hỏi (Luật Truyền thống) hoặc thông tin gợi ý bí mật gửi riêng cho người thắng cược (Luật Đấu giá)..."
+                      className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-y"
+                    />
+                    <span className="text-[10px] text-slate-500 block">
+                      Nội dung này được giữ bí mật, chỉ gửi riêng tới thí sinh tham gia / thắng đấu giá OMH, MC và Controller.
+                    </span>
                   </div>
                 </div>
 

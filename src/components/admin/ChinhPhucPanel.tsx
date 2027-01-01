@@ -249,7 +249,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   {cpState.colorMethod === 'HIGH_TO_LOW' && 'Điểm Cao → Thấp'}
                   {cpState.colorMethod === 'LOW_TO_HIGH' && 'Điểm Thấp → Cao'}
                   {cpState.colorMethod === 'GMDT' && 'Giải Mã Điện Thoại'}
-                  {cpState.colorMethod === 'MANUAL' && 'Thủ Công (Admin gán)'}
+                  {cpState.colorMethod === 'MANUAL' && 'Thủ Công'}
                 </span>
                 {!cpState.isBoardShown && (
                   <button
@@ -303,9 +303,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
             <Sparkles className="w-4 h-4 text-blue-400" />
             1. Chọn Phương Thức Xác Định Màu Sắc Cho Thí Sinh
           </h3>
-          <p className="text-xs text-slate-400">
-            Quy ước màu sắc chuẩn Olympia: <strong>Đỏ (Lượt 1)</strong> → <strong>Vàng (Lượt 2)</strong> → <strong>Xanh Dương (Lượt 3)</strong> → <strong>Xanh Lá (Lượt 4)</strong>.
-          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
             <button
@@ -314,7 +311,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">CÁCH 1</span>
               <h4 className="text-sm font-bold text-white mt-2 group-hover:text-blue-300">Điểm Cao Đến Thấp</h4>
-              <p className="text-[11px] text-slate-400 mt-1">Xếp hạng theo điểm hiện tại giảm dần.</p>
             </button>
 
             <button
@@ -323,7 +319,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">CÁCH 2</span>
               <h4 className="text-sm font-bold text-white mt-2 group-hover:text-amber-300">Điểm Thấp Đến Cao</h4>
-              <p className="text-[11px] text-slate-400 mt-1">Xếp hạng theo điểm hiện tại tăng dần.</p>
             </button>
 
             <button
@@ -331,8 +326,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
               className="p-4 bg-slate-950 border border-slate-800 hover:border-emerald-500/50 rounded-xl text-left transition-all hover:bg-emerald-950/20 cursor-pointer group"
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">CÁCH 3</span>
-              <h4 className="text-sm font-bold text-white mt-2 group-hover:text-emerald-300">Giải Mã Điện Thoại (GMĐT)</h4>
-              <p className="text-[11px] text-slate-400 mt-1">Thi mini-game bàn phím T9 để phân định.</p>
+              <h4 className="text-sm font-bold text-white mt-2 group-hover:text-emerald-300">Giải Mã Điện Thoại</h4>
             </button>
 
             <button
@@ -340,8 +334,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
               className="p-4 bg-slate-950 border border-slate-800 hover:border-purple-500/50 rounded-xl text-left transition-all hover:bg-purple-950/20 cursor-pointer group ring-1 ring-purple-500/20"
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">CÁCH 4</span>
-              <h4 className="text-sm font-bold text-white mt-2 group-hover:text-purple-300">Thủ Công (Admin gán)</h4>
-              <p className="text-[11px] text-slate-400 mt-1">Admin tự gán màu sắc và chốt thứ tự.</p>
+              <h4 className="text-sm font-bold text-white mt-2 group-hover:text-purple-300">Thủ Công</h4>
             </button>
           </div>
         </div>
@@ -356,9 +349,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                 <SlidersHorizontal className="w-4 h-4 text-purple-400" />
                 Gán Thủ Công Màu Sắc Cho Thí Sinh
               </h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Lựa chọn thí sinh đứng ở từng vị trí màu sắc (Lượt 1: Đỏ, Lượt 2: Vàng, Lượt 3: Xanh Dương, Lượt 4: Xanh Lá).
-              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -575,9 +565,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   </span>
                 </div>
                 <h3 className="text-base font-bold text-white mt-1">Điều Khiển Hiển Thị Thứ Tự Màu Sắc</h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Nhấn nút "Hiển thị thứ tự" để mở lần lượt từng ô (Đỏ → Vàng → Xanh Dương → Xanh Lá) hoặc click trực tiếp vào ô tương ứng.
-                </p>
               </div>
 
               {/* QUICK ACTIONS */}
@@ -603,7 +590,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                 <div className="text-xs font-bold text-white">Nút điều khiển hiển thị thứ tự:</div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
                   {revealedCount < 4
-                    ? `Sẵn sàng mở ô tiếp theo: ${COLOR_SLOT_INFO[revealedCount]?.turnText} (${COLOR_SLOT_INFO[revealedCount]?.label})`
+                    ? `Sẵn sàng mở ô tiếp theo: ${COLOR_SLOT_INFO[revealedCount]?.turnText} · ${COLOR_SLOT_INFO[revealedCount]?.label}`
                     : 'Đã mở đầy đủ cả 4 ô thứ tự màu sắc!'}
                 </div>
               </div>
@@ -614,7 +601,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                 className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm tracking-wide cursor-pointer ring-2 ring-blue-500/30"
               >
                 <Sparkles className="w-4 h-4" />
-                HIỂN THỊ THỨ TỰ (LẦN LƯỢT)
+                HIỂN THỊ THỨ TỰ
               </button>
             </div>
 
@@ -707,7 +694,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                     BẢNG 6x6 CHINH PHỤC
                   </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Click vào ô để chọn câu hỏi</p>
                 </div>
                 <span className="text-xs text-slate-400 font-medium">
                   Đã lật: <strong className="text-amber-400 font-mono">{cpState.tacticalRevealedCount}/36</strong>
@@ -768,7 +754,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                       {cpState.symbolsHidden ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5 text-blue-400" />}
-                      Ký hiệu ô (! / ?)
+                      Ký hiệu ô
                     </span>
                     {cpState.symbolsCountdownSecondsLeft > 0 ? (
                       <span className="text-[11px] font-black text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/30 animate-pulse">
@@ -835,7 +821,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
                       <label className="block text-[11px] text-slate-400 font-medium mb-1">
-                        Trung bình (! - 20đ):
+                        Trung bình:
                       </label>
                       <input
                         type="number"
@@ -845,12 +831,11 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                         onChange={(e) => setMedCount(Math.max(6, Math.min(12, parseInt(e.target.value) || 6)))}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs font-bold focus:border-blue-500 focus:outline-none"
                       />
-                      <span className="text-[10px] text-slate-500">Tối thiểu 6, tối đa 12</span>
                     </div>
 
                     <div>
                       <label className="block text-[11px] text-slate-400 font-medium mb-1">
-                        Khó (? - 30đ):
+                        Khó:
                       </label>
                       <input
                         type="number"
@@ -860,7 +845,6 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                         onChange={(e) => setHrdCount(Math.max(6, Math.min(12, parseInt(e.target.value) || 6)))}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs font-bold focus:border-blue-500 focus:outline-none"
                       />
-                      <span className="text-[10px] text-slate-500">Tối thiểu 6, tối đa 12</span>
                     </div>
                   </div>
 
@@ -934,7 +918,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   <div className="flex items-center gap-2">
                     <span className="text-slate-400">Đang đến lượt:</span>
                     <span className={`px-2.5 py-0.5 rounded text-xs font-black text-white ${PLAYER_COLOR_CLASSES[activeColor].bg} border ${PLAYER_COLOR_CLASSES[activeColor].border}`}>
-                      {activePlayer?.name || `Bàn ${activePos}`} ({PLAYER_COLOR_NAMES[activeColor]})
+                      {activePlayer?.name || `Bàn ${activePos}`}
                     </span>
                   </div>
                 </div>
@@ -951,7 +935,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                       </span>
                       <span className="text-xs text-slate-400">
                         Mức độ: <strong className="text-amber-400 font-bold">
-                          {cpState.board[cpState.selectedCellIndex]?.points || 10}đ ({cpState.board[cpState.selectedCellIndex]?.difficulty === 'EASY' ? 'Dễ' : cpState.board[cpState.selectedCellIndex]?.difficulty === 'MEDIUM' ? 'Trung Bình' : 'Khó'})
+                          {cpState.board[cpState.selectedCellIndex]?.points || 10}đ
                         </strong>
                       </span>
                     </div>
@@ -971,7 +955,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      Chọn câu hỏi từ danh sách (Drop-list):
+                      Chọn câu hỏi từ danh sách:
                     </label>
                     <select
                       value={selectedQuestionId}
@@ -1013,7 +997,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                   {draftQuestion ? (
                     <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
                       <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span>Xem trước nội dung câu hỏi (Chỉ Admin xem):</span>
+                        <span>Xem trước nội dung câu hỏi:</span>
                         <span className="font-bold text-amber-400">{draftQuestion.muc_diem || 10} ĐIỂM</span>
                       </div>
                       <div className="text-sm font-bold text-white leading-relaxed">
@@ -1057,7 +1041,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                               cpState.timeMode === 'TRADITIONAL' ? 'bg-blue-600 text-white border-blue-400' : 'bg-slate-950 text-slate-400 border-slate-800'
                             }`}
                           >
-                            Truyền Thống (10s)
+                            Truyền Thống
                           </button>
                           <button
                             onClick={() => handleStartTimer('IMPROVED')}
@@ -1065,7 +1049,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                               cpState.timeMode === 'IMPROVED' ? 'bg-blue-600 text-white border-blue-400' : 'bg-slate-950 text-slate-400 border-slate-800'
                             }`}
                           >
-                            Cải Tiến (10/15/20s)
+                            Cải Tiến
                           </button>
                         </div>
                       </div>
@@ -1076,7 +1060,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                           className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-2 cursor-pointer"
                         >
                           <Clock className="w-4 h-4" />
-                          Tính Giờ ({cpState.timerSecondsLeft}s)
+                          Tính Giờ
                         </button>
 
                         <div className="flex items-center gap-2">
@@ -1085,7 +1069,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <Check className="w-4 h-4" />
-                            ĐÚNG (+{draftQuestion?.muc_diem || cpState.selectedQuestion?.muc_diem || 10}đ)
+                            ĐÚNG
                           </button>
 
                           <button
@@ -1093,7 +1077,7 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
                             className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <X className="w-4 h-4" />
-                            SAI (0đ)
+                            SAI
                           </button>
                         </div>
                       </div>
@@ -1123,10 +1107,10 @@ export default function ChinhPhucPanel({ matchState, adminCommand, matchQuestion
           { id: 'Brainiest_Start', label: '1. Bắt đầu vòng thi' },
           { id: 'Brainiest_Bed1', label: '2. Nhạc nền 1' },
           { id: 'Brainiest_Bed2', label: '3. Nhạc nền 2' },
-          { id: 'Brainiest_First', label: '4. Thứ tự 1 (Đỏ)' },
-          { id: 'Brainiest_Second', label: '5. Thứ tự 2 (Vàng)' },
-          { id: 'Brainiest_Third', label: '6. Thứ tự 3 (Xanh Dương)' },
-          { id: 'Brainiest_Fourth', label: '7. Thứ tự 4 (Xanh Lá)' },
+          { id: 'Brainiest_First', label: '4. Thứ tự 1' },
+          { id: 'Brainiest_Second', label: '5. Thứ tự 2' },
+          { id: 'Brainiest_Third', label: '6. Thứ tự 3' },
+          { id: 'Brainiest_Fourth', label: '7. Thứ tự 4' },
           { id: 'Brainiest_ShowBoard', label: '8. 10s Hiện ô bảng' },
           { id: 'Brainiest_StartTurn', label: '9. Bắt đầu lượt' },
           { id: 'Brainiest_Choose', label: '10. Chọn ô câu hỏi' },
